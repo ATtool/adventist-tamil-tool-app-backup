@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Modal, Image, ScrollView, Linking, Share, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Animated, Easing, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Modal, Image, ScrollView, Linking, Share, AppState } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -581,17 +581,17 @@ export default function HomeScreen() {
             <TouchableOpacity onPress={() => { if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setIsMenuOpen(true); }} style={{ marginRight: 8 }}>
               <Ionicons name="menu" size={32} color={isDark ? "#FFFFFF" : "#000000"} />
             </TouchableOpacity>
-            <Image source={require('../../assets/logo-256.png')} style={{ width: 32, height: 32, marginRight: 10, borderRadius: 8 }} resizeMode="contain" />
+            <Image source={require('../../assets/logo-256.png')} style={{ width: 44, height: 44, marginRight: 10, borderRadius: 10 }} resizeMode="contain" />
             <View style={{ flex: 1, paddingRight: 15 }}>
-              <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.greeting, { color: colors.subtext, fontSize: typography.body.fontSize }]} allowFontScaling={false}>
+              <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.greeting, { color: colors.subtext, fontSize: typography.body.fontSize, lineHeight: typography.body.fontSize + 4 }]} allowFontScaling={false}>
                 {greeting}{userName ? ', ' : ''}
                 {userName && (
-                  <MixedText style={{ color: colors.primary, fontFamily: isTamilText(userName) ? 'Tamil003' : undefined, fontSize: isTamilText(userName) ? typography.title.fontSize : typography.body.fontSize }} allowFontScaling={false}>
+                  <MixedText style={{ color: colors.primary, fontFamily: isTamilText(userName) ? 'Tamil003' : undefined, fontSize: typography.body.fontSize + 2 }} allowFontScaling={false}>
                     {userName}
                   </MixedText>
                 )}
               </MixedText>
-              <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.title, { color: colors.text, fontSize: typography.caption.fontSize }]} allowFontScaling={false}>
+              <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.title, { color: colors.text, fontSize: typography.caption.fontSize, lineHeight: typography.caption.fontSize + 4 }]} allowFontScaling={false}>
                 Welcome to Adventist Tamil Tool
               </MixedText>
             </View>
@@ -1205,7 +1205,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 15 },
-  greeting: { fontWeight: '600', marginBottom: 4 },
+  greeting: { fontWeight: '600', marginBottom: 2 },
   title: { fontWeight: '900', letterSpacing: 0.5 },
   redDot: { position: 'absolute', top: 0, right: -2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FF3B30', borderWidth: 2, borderColor: '#05070A' },
   scrollContent: { padding: 15, paddingBottom: 120 },

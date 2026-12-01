@@ -1,14 +1,13 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList, Modal, ScrollView,
-  TextInput, ActivityIndicator, Alert, Platform, Animated, Dimensions,
+  TextInput, ActivityIndicator, Alert, Platform, Animated,
   PanResponder
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import * as SQLite from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,13 +15,24 @@ import { useSettings } from '../context/SettingsContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import booksData from '../data/books.json';
 import BiblePickers from '../components/bible/BiblePickers';
-import { dbPath, ensureDbDirectory, dbDirectoryOption } from '../utils/dbPaths';
+import { ensureDbDirectory } from '../utils/dbPaths';
+import {
+  CONCORDANCE_DB_PATH,
+  CONCORDANCE_MIN_BYTES,
+  closeConcordanceDb,
+  getConcordanceDb,
+  getChapterVerses,
+  getMaxVerse,
+  getStrongsEntry,
+  getVersesForRefs,
+  searchConcordance,
+  searchByLetter,
+} from '../utils/ConcordanceDb';
 
-const DB_FILENAME = 'bible_concordance_final.db';
-const DB_PATH = dbPath(DB_FILENAME);
+const DB_PATH = CONCORDANCE_DB_PATH;
 const DOWNLOAD_URL = 'https://drive.google.com/uc?export=download&id=1mdYSmnLkdSg7izEKDlfGLc25FZOLRJmx';
 
-const STRONGS_TAG_REGEX = /<([HG]\d+)>/g;
+const STRONGS_TAG_SPLIT_REGEX = /<([HG]\d+)>/;
 const HTML_TAG_REGEX = /<\/?(em|i|b|div|p|br)[^>]*>/gi;
 
 // Array of short English book names
@@ -36,6 +46,90 @@ const getBookName = (bookId, language) => {
   if (language === 'tamil') return book.name_ta;
   return SHORT_BOOKS[id - 1] || book.name_en;
 };
+
+const parseRefsString = (refsStr) => {
+  if (!refsStr) return [];
+  try {
+    const str = String(refsStr).trim();
+    if (str.startsWith('[')) {
+      const parsed = JSON.parse(str);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    const groups = str.split(',').map(s => s.trim()).filter(Boolean);
+    return groups.map(g => {
+      const parts = g.split(';');
+      return parts.length === 3
+        ? { b: parseInt(parts[0]), c: parseInt(parts[1]), v: parseInt(parts[2]) }
+        : null;
+    }).filter(r => r && !isNaN(r.b));
+  } catch (e) { return []; }
+};
+
+// ─── Verse row ────────────────────────────────────────────────────────────────
+// Rendered as one <Text> paragraph with inline tappable Strong's tags. The old
+// version created a TouchableOpacity + MixedText for every tag inside a flex
+// row, which produced thousands of native views per chapter (and OOM-crashed
+// low-RAM phones). Nested <Text> nodes are far lighter and let the verse wrap
+// naturally.
+const VerseRow = memo(function VerseRow({
+  item,
+  isHighlighted,
+  colors,
+  captionSize,
+  verseSize,
+  verseLineHeight,
+  verseSpacing,
+  onTagPress,
+}) {
+  const segments = useMemo(() => {
+    const cleanText = (item.tagged_text || '').replace(HTML_TAG_REGEX, '');
+    const parts = cleanText.split(STRONGS_TAG_SPLIT_REGEX);
+    const result = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!parts[i]) continue;
+      result.push({ text: parts[i], isTag: i % 2 === 1 });
+    }
+    return result;
+  }, [item.tagged_text]);
+
+  const textStyle = useMemo(() => ({
+    color: colors.text,
+    fontSize: verseSize,
+    lineHeight: verseLineHeight,
+    letterSpacing: verseSpacing,
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+  }), [colors.text, verseSize, verseLineHeight, verseSpacing]);
+
+  const tagStyle = useMemo(() => ({
+    color: colors.primary,
+    fontSize: captionSize,
+    fontWeight: '700',
+  }), [colors.primary, captionSize]);
+
+  return (
+    <View style={[styles.verseContainer, isHighlighted && styles.verseHighlighted]}>
+      <View style={[styles.verseNumBubble, { backgroundColor: colors.glow, borderColor: colors.primary }]}>
+        <MixedText style={{ color: colors.primary, fontWeight: '700', fontSize: captionSize }}>
+          {item.verse}
+        </MixedText>
+      </View>
+      <MixedText style={[styles.verseBody, textStyle]}>
+        {segments.map((segment, index) => (
+          segment.isTag ? (
+            <Text
+              key={`tag-${index}`}
+              style={tagStyle}
+              onPress={() => onTagPress(segment.text)}
+              suppressHighlighting
+            >
+              {segment.text}
+            </Text>
+          ) : segment.text
+        ))}
+      </MixedText>
+    </View>
+  );
+});
 
 export default function ConcordanceScreen({ navigation, route }) {
   const {
@@ -52,13 +146,16 @@ export default function ConcordanceScreen({ navigation, route }) {
   const [sheetFontSize, setSheetFontSize] = useState(18);
 
   const [isEngineDownloaded, setIsEngineDownloaded] = useState(false);
+  const [isCheckingEngine, setIsCheckingEngine] = useState(true);
+  const [engineError, setEngineError] = useState('');
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
-  
-  const [db, setDb] = useState(null);
-  const dbRef = useRef(null); // The Lock to prevent double-opening DB
-  const isOpeningDbRef = useRef(false); // Prevents two opens racing each other
+
   const isMountedRef = useRef(true); // Tracks whether this screen instance is still mounted
+  const loadSeqRef = useRef(0); // Discards stale chapter responses
+  const searchSeqRef = useRef(0); // Discards stale search responses
+  const sheetSeqRef = useRef(0); // Discards stale Strong's sheet responses
+  const openStrongsSheetRef = useRef(null);
 
   const [hasLoadedState, setHasLoadedState] = useState(false);
   const [activeBookId, setActiveBookId] = useState(1);
@@ -68,6 +165,8 @@ export default function ConcordanceScreen({ navigation, route }) {
   const [highlightedVerse, setHighlightedVerse] = useState(null);
   const flatListRef = useRef(null);
   const pendingJumpVerseRef = useRef(null);
+  const scrollAttemptRef = useRef({ index: -1, attempts: 0 }); // Far-jump retries
+  const scrollOffsetRef = useRef(0); // Last known list offset (for far jumps)
 
   const [showTypography, setShowTypography] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -92,12 +191,15 @@ export default function ConcordanceScreen({ navigation, route }) {
 
   // Auto-Jump Logic when routed from BibleScreen
   useEffect(() => {
-    // Note the ?. to safely check if params exist
-    if (route?.params?.jumpTimestamp && isEngineDownloaded) {
-      pendingJumpVerseRef.current = route.params.targetVerse;
-      setActiveBookId(route.params.targetBookId);
-      setActiveChapter(route.params.targetChapter);
-    }
+    if (!route?.params?.jumpTimestamp || !isEngineDownloaded) return;
+    const { targetBookId, targetChapter, targetVerse } = route.params;
+    pendingJumpVerseRef.current = targetVerse;
+    setActiveBookId(targetBookId);
+    setActiveChapter(targetChapter);
+    // If this chapter is already on screen the state change above is a no-op,
+    // so load it explicitly — the cached path still resolves the pending jump.
+    loadVerses(targetBookId, targetChapter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.params?.jumpTimestamp, isEngineDownloaded]);
 
   // ── Swipe-down-to-close for the Strong's bottom sheet ──
@@ -140,6 +242,9 @@ export default function ConcordanceScreen({ navigation, route }) {
   }, [showBottomSheet]);
 
   useEffect(() => {
+    // Effects can run twice in development (StrictMode); make sure the flag is
+    // restored after the first cleanup.
+    isMountedRef.current = true;
     const initApp = async () => {
       try {
         const savedLoc = await AsyncStorage.getItem('@concordance_last_loc');
@@ -150,39 +255,38 @@ export default function ConcordanceScreen({ navigation, route }) {
           setActiveChapter(c);
         }
       } catch (e) {}
+      if (!isMountedRef.current) return;
       setHasLoadedState(true);
-      checkEngineInstallation();
+      await checkEngineInstallation();
       loadTypographySettings();
     };
     initApp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
-      if (!dbRef.current) checkEngineInstallation();
+      // Cheap file stat: detects a delete from Settings and re-opens the shared
+      // connection if it was never confirmed. Opening is cached, so this does
+      // not add work on every focus.
+      checkEngineInstallation();
     });
     return unsubscribe;
   }, [navigation]);
 
-  // Close the native connection when this screen unmounts (navigated away from).
-  // Without this, every re-entry into Concordance leaks another open DB handle.
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
-      if (dbRef.current) {
-        const dbToClose = dbRef.current;
-        dbRef.current = null;
-        dbToClose.closeAsync().catch(() => {});
-      }
+      // Do NOT close the shared connection here. Closing while an async query
+      // is still stepping is what used to crash the native SQLite module.
     };
   }, []);
 
   useEffect(() => {
-    if (hasLoadedState) {
-      AsyncStorage.setItem('@concordance_last_loc', JSON.stringify({ b: activeBookId, c: activeChapter }));
-      // Using dbRef.current to make sure we use the active lock
-      if (dbRef.current && isEngineDownloaded) loadVerses(dbRef.current, activeBookId, activeChapter);
-    }
+    if (!hasLoadedState) return;
+    AsyncStorage.setItem('@concordance_last_loc', JSON.stringify({ b: activeBookId, c: activeChapter })).catch(() => {});
+    if (isEngineDownloaded) loadVerses(activeBookId, activeChapter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBookId, activeChapter, hasLoadedState, isEngineDownloaded]);
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Medium) => {
@@ -192,36 +296,29 @@ export default function ConcordanceScreen({ navigation, route }) {
   const checkEngineInstallation = async () => {
     try {
       const info = await FileSystem.getInfoAsync(DB_PATH);
-      if (info.exists && info.size > 13000000) {
-        // LOCK CHECK: Only open the DB if it's not already open AND nobody else is opening it right now!
-        if (!dbRef.current && !isOpeningDbRef.current) {
-          isOpeningDbRef.current = true;
-          try {
-            const newConnection = await SQLite.openDatabaseAsync(DB_FILENAME, undefined, dbDirectoryOption);
-            if (!isMountedRef.current) {
-              newConnection.closeAsync().catch(() => {});
-              return;
-            }
-            dbRef.current = newConnection;
-            setDb(dbRef.current);
-          } finally {
-            isOpeningDbRef.current = false;
-          }
-        }
+      if (!isMountedRef.current) return;
+      if (info.exists && info.size > CONCORDANCE_MIN_BYTES) {
+        // Open (or reuse) the shared connection once. It stays alive for the
+        // whole app session, which makes every re-entry instant.
+        await getConcordanceDb();
         if (!isMountedRef.current) return;
+        setEngineError('');
         setIsEngineDownloaded(true);
-        if (hasLoadedState && dbRef.current) loadVerses(dbRef.current, activeBookId, activeChapter);
       } else {
         if (info.exists) await FileSystem.deleteAsync(DB_PATH, { idempotent: true });
+        await closeConcordanceDb();
+        if (!isMountedRef.current) return;
+        setEngineError('');
         setIsEngineDownloaded(false);
-        if (dbRef.current) { 
-          await dbRef.current.closeAsync(); 
-          dbRef.current = null;
-        }
-        setDb(null);
       }
     } catch (e) {
-      setIsEngineDownloaded(false);
+      console.warn('Concordance engine check failed:', e);
+      if (isMountedRef.current) {
+        setEngineError(String(e?.message || e));
+        setIsEngineDownloaded(false);
+      }
+    } finally {
+      if (isMountedRef.current) setIsCheckingEngine(false);
     }
   };
 
@@ -251,6 +348,15 @@ export default function ConcordanceScreen({ navigation, route }) {
       setIsDownloading(true);
       setDownloadProgress(0);
 
+      // A stale WAL/journal from an older file would be replayed over the new
+      // download, so close the handle and remove the sidecar files first.
+      await closeConcordanceDb();
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        try {
+          await FileSystem.deleteAsync(DB_PATH + suffix, { idempotent: true });
+        } catch (e) {}
+      }
+
       const sqliteDir = await ensureDbDirectory();
       const dirInfo = await FileSystem.getInfoAsync(sqliteDir);
       if (!dirInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
@@ -266,128 +372,117 @@ export default function ConcordanceScreen({ navigation, route }) {
       const result = await downloadResumable.downloadAsync();
 
       if (result && result.status === 200) {
+        // A Google Drive quota page can come back as a "successful" download;
+        // make sure we actually received the database.
+        const info = await FileSystem.getInfoAsync(DB_PATH);
+        if (!info.exists || info.size < CONCORDANCE_MIN_BYTES) {
+          throw new Error('Downloaded file is incomplete');
+        }
+        if (!isMountedRef.current) return;
+        setEngineError('');
         setIsDownloading(false);
         setIsEngineDownloaded(true);
-        // Using the ref lock here too!
-        const newConnection = await SQLite.openDatabaseAsync(DB_FILENAME, undefined, dbDirectoryOption);
-        if (!isMountedRef.current) {
-          newConnection.closeAsync().catch(() => {});
-          return;
-        }
-        dbRef.current = newConnection;
-        setDb(dbRef.current);
-        loadVerses(dbRef.current, activeBookId, activeChapter);
+        setIsCheckingEngine(false);
+        // The isEngineDownloaded effect loads the first chapter.
       } else {
         throw new Error('Download execution failure');
       }
     } catch (error) {
+      if (!isMountedRef.current) return;
       setIsDownloading(false);
       Alert.alert('Download Error', 'Could not complete the concordance installation.');
     }
   };
 
-  const loadVerses = async (database, bookId, chapter) => {
-    if (!database) return;
+  const doScrollToIndex = useCallback((index, animated) => {
+    try {
+      flatListRef.current?.scrollToIndex({ index, animated, viewPosition: 0.3 });
+    } catch (e) {}
+  }, []);
+
+  // Verse numbers are contiguous in the concordance DB, but look the row up so
+  // a gap can never send the jump to the wrong row.
+  const indexForVerse = useCallback((list, verse) => {
+    const found = (list || []).findIndex((v) => v.verse === verse);
+    return found >= 0 ? found : Math.max(0, verse - 1);
+  }, []);
+
+  const scrollToVerseIndex = useCallback((index) => {
+    if (index < 0) return;
+    scrollAttemptRef.current = { index, attempts: 0 };
+    // Retries are non-animated: an animation can be interrupted by rows that
+    // are still mounting, which left long chapters stuck at verse 1.
+    doScrollToIndex(index, index < 20);
+  }, [doScrollToIndex]);
+
+  const handleScrollToIndexFailed = useCallback((info) => {
+    const list = flatListRef.current;
+    if (!list) return;
+    const state = scrollAttemptRef.current;
+    const attempts = state.index === info.index ? state.attempts : 0;
+    if (attempts >= 14) return;
+    scrollAttemptRef.current = { index: info.index, attempts: attempts + 1 };
+
+    const avg = info.averageItemLength && info.averageItemLength > 10 ? info.averageItemLength : 90;
+    const highest = typeof info.highestMeasuredFrameIndex === 'number' ? info.highestMeasuredFrameIndex : -1;
+    const remaining = Math.max(1, info.index - highest);
+    const measuredAvg = highest > 0 && scrollOffsetRef.current > 0
+      ? scrollOffsetRef.current / (highest + 1)
+      : 0;
+    const step = Math.max(avg, measuredAvg);
+    const next = Math.max(step * info.index, scrollOffsetRef.current + step * remaining - 60);
+    list.scrollToOffset({ offset: Math.max(0, next), animated: false });
+    setTimeout(() => {
+      doScrollToIndex(info.index, false);
+    }, 80 + attempts * 70);
+  }, [doScrollToIndex]);
+
+  const loadVerses = useCallback(async (bookId, chapter) => {
+    const seq = ++loadSeqRef.current;
     setIsLoadingVerses(true);
     try {
-      const query = 'SELECT book_id, chapter, verse, tagged_text FROM bible_verses WHERE book_id = ? AND chapter = ? ORDER BY verse ASC;';
-      const results = await database.getAllAsync(query, [bookId, chapter]);
+      const results = await getChapterVerses(bookId, chapter);
+      if (!isMountedRef.current || seq !== loadSeqRef.current) return;
       setVerses(results || []);
+
+      // A jump was waiting for this chapter: scroll as soon as the list has
+      // committed the new rows (instead of relying on a verses-identity effect,
+      // which never fires when the cached array is reused).
+      const pending = pendingJumpVerseRef.current;
+      if (pending != null) {
+        pendingJumpVerseRef.current = null;
+        // Start the estimated-offset maths from the top of the new chapter.
+        scrollOffsetRef.current = 0;
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        setTimeout(() => {
+          if (!isMountedRef.current || seq !== loadSeqRef.current) return;
+          setHighlightedVerse(pending);
+          scrollToVerseIndex(indexForVerse(results, pending));
+          setTimeout(() => {
+            if (isMountedRef.current) setHighlightedVerse(null);
+          }, 4000);
+        }, 60);
+      }
     } catch (error) {
-      console.error(error);
-      try {
-        const tables = await database.getAllAsync("SELECT name FROM sqlite_master WHERE type='table'");
-        Alert.alert('Table Mismatch', "Couldn't find 'bible_verses'. Tables:\n" + tables.map(t => t.name).join(', '));
-      } catch (e) {}
+      console.error('Concordance chapter load failed:', error);
+      if (!isMountedRef.current || seq !== loadSeqRef.current) return;
+      pendingJumpVerseRef.current = null;
+      setVerses([]);
+      // The file exists but could not be read (damaged download, failed index
+      // build, ...). Re-run the install check so the user sees the download
+      // screen with a real error instead of a silently empty chapter.
+      checkEngineInstallation();
     } finally {
-      setIsLoadingVerses(false);
+      if (isMountedRef.current && seq === loadSeqRef.current) setIsLoadingVerses(false);
     }
-  };
+  }, [scrollToVerseIndex, indexForVerse]);
 
-  const normalizeStrongs = (id) => id ? id.trim().toUpperCase().replace(/\s+/g, '') : '';
-
-  const padStrongs = (id) => {
-    const clean = normalizeStrongs(id);
-    if (!clean) return '';
-    const letter = clean.charAt(0);
-    const num = clean.slice(1);
-    if (isNaN(num) || num === '') return clean;
-    return `${letter}${num.padStart(4, '0')}`;
-  };
-
-  const tryBothFormats = async (database, id, isGreek) => {
-    const padded = padStrongs(id);
-    const unpadded = normalizeStrongs(id);
-    const table = isGreek ? 'greek_concordance_mappings' : 'hebrew_concordance_mappings';
-
-    let result = await database.getAllAsync(`SELECT * FROM ${table} WHERE strongs_id = ? LIMIT 1;`, [padded]);
-    if (!result || result.length === 0) {
-      result = await database.getAllAsync(`SELECT * FROM ${table} WHERE strongs_id = ? LIMIT 1;`, [unpadded]);
-    }
-    if (!result || result.length === 0) {
-      const stripped = `${unpadded.charAt(0)}${parseInt(unpadded.slice(1), 10)}`;
-      result = await database.getAllAsync(`SELECT * FROM ${table} WHERE strongs_id = ? LIMIT 1;`, [stripped]);
-    }
-    return result;
-  };
-
-  const renderTaggedText = (taggedText) => {
-    if (!taggedText) return null;
-    const cleanText = taggedText.replace(HTML_TAG_REGEX, '');
-    const parts = cleanText.split(/<([HG]\d+)>/);
-    return parts.map((part, index) => {
-      if (index % 2 === 1) {
-        return (
-          <TouchableOpacity
-            key={`tag-${index}`}
-            style={[styles.strongTagChip, { backgroundColor: colors.glow }]}
-            onPress={() => openStrongsSheet(part)}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-          >
-            <MixedText style={[styles.strongTagText, { color: colors.primary, fontSize: typography.caption.fontSize }]}>{part}</MixedText>
-          </TouchableOpacity>
-        );
-      }
-      if (!part) return null;
-      return (
-        <MixedText
-          key={`text-${index}`}
-          style={{
-            color: colors.text,
-            fontSize: verseSize,
-            lineHeight: verseLineHeight,
-            letterSpacing: verseSpacing,
-            fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-          }}
-        >
-          {part}
-        </MixedText>
-      );
-    });
-  };
-
-  const reopenConcordanceDb = async () => {
-    try {
-      if (dbRef.current) {
-        try { await dbRef.current.closeAsync(); } catch (e) {}
-      }
-      dbRef.current = null;
-      dbRef.current = await SQLite.openDatabaseAsync(DB_FILENAME, undefined, dbDirectoryOption);
-      setDb(dbRef.current);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  };
-
-  const openStrongsSheet = async (rawId, isRetry = false) => {
-    // Use dbRef.current to make sure it's valid before querying!
-    if (!dbRef.current) return;
+  const openStrongsSheet = async (rawId) => {
+    if (!rawId) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const isGreek = rawId.toUpperCase().startsWith('G');
-    const displayId = padStrongs(rawId);
 
-    setSelectedStrongId(displayId);
+    const seq = ++sheetSeqRef.current;
+    setSelectedStrongId(String(rawId).toUpperCase());
     setStrongsData(null);
     setStrongsRawRefs('');
     setStrongsVerses([]);
@@ -395,134 +490,91 @@ export default function ConcordanceScreen({ navigation, route }) {
     setShowBottomSheet(true);
 
     try {
-      const mappingResult = await tryBothFormats(dbRef.current, rawId, isGreek);
+      const { isGreek, row, displayId } = await getStrongsEntry(rawId);
+      if (!isMountedRef.current || seq !== sheetSeqRef.current) return;
 
-      if (mappingResult && mappingResult.length > 0) {
-        const row = mappingResult[0];
+      setSelectedStrongId(displayId || String(rawId).toUpperCase());
 
-        const combinedDict = {
-          lemma: row.strongs_id || displayId,
-          word: row.word || '—',
-          transliteration: row.transliteration || '—',
-          pronunciation: row.pronunciation || '—',
-          translations: row.kjv_translations || '—',
-          definition: isGreek ? (row.strongs_def || '—') : (row.meaning || '—'),
-          secondaryDef: isGreek ? (row.kjv_def || '—') : (row.usage || '—'),
-          extraInfo: isGreek ? (row.derivation || '—') : (row.part_of_speech || '—'),
-          refsRaw: row.references_list || '',
-          isGreek,
-        };
-        setStrongsData(combinedDict);
-        setStrongsRawRefs(row.references_list || '');
-
-        if (row.references_list) {
-          let parsedRefs = [];
-          try {
-            const refStr = row.references_list.trim();
-            if (refStr.startsWith('[')) {
-              parsedRefs = JSON.parse(refStr);
-            } else {
-              const groups = refStr.split(',').map(s => s.trim()).filter(Boolean);
-              for (const g of groups) {
-                const parts = g.split(';');
-                if (parts.length === 3) {
-                  parsedRefs.push({ b: parseInt(parts[0]), c: parseInt(parts[1]), v: parseInt(parts[2]) });
-                }
-              }
-            }
-          } catch (e) { parsedRefs = []; }
-
-          const limitedRefs = parsedRefs.filter(r => !isNaN(r.b) && !isNaN(r.c) && !isNaN(r.v)).slice(0, 60);
-          const fetchedVerses = [];
-          for (const ref of limitedRefs) {
-            const vRes = await dbRef.current.getAllAsync(
-              'SELECT book_id, chapter, verse, tagged_text FROM bible_verses WHERE book_id = ? AND chapter = ? AND verse = ? LIMIT 1;',
-              [ref.b, ref.c, ref.v]
-            );
-            if (vRes && vRes.length > 0) fetchedVerses.push(vRes[0]);
-          }
-          setStrongsVerses(fetchedVerses);
-        } else {
-          setStrongsVerses([]);
-        }
-      } else {
+      if (!row) {
         setStrongsData(null);
         setStrongsVerses([]);
+        return;
       }
+
+      setStrongsData({
+        lemma: row.strongs_id || displayId,
+        word: row.word || '—',
+        transliteration: row.transliteration || '—',
+        pronunciation: row.pronunciation || '—',
+        translations: row.kjv_translations || '—',
+        definition: isGreek ? (row.strongs_def || '—') : (row.meaning || '—'),
+        secondaryDef: isGreek ? (row.kjv_def || '—') : (row.usage || '—'),
+        extraInfo: isGreek ? (row.derivation || '—') : (row.part_of_speech || '—'),
+        refsRaw: row.references_list || '',
+        isGreek,
+      });
+      setStrongsRawRefs(row.references_list || '');
+
+      // One query for all reference verses instead of one query per verse.
+      const contextVerses = await getVersesForRefs(parseRefsString(row.references_list));
+      if (!isMountedRef.current || seq !== sheetSeqRef.current) return;
+      setStrongsVerses(contextVerses);
     } catch (e) {
-      console.error(e);
-      const crashMsg = String(e?.message || e);
-      const isNativeDbCrash = crashMsg.includes('prepareAsync') || crashMsg.includes('NullPointerException') || crashMsg.includes('NativeDatabase');
-      if (isNativeDbCrash && !isRetry) {
-        const reopened = await reopenConcordanceDb();
-        if (reopened) {
-          await openStrongsSheet(rawId, true);
-          return;
-        }
-      }
-      try {
-        const tables = await dbRef.current.getAllAsync("SELECT name FROM sqlite_master WHERE type='table'");
-        Alert.alert('Database Error', 'Missing mapped tables. Tables:\n' + tables.map(t => t.name).join(', '));
-      } catch (err) {}
-      setShowBottomSheet(false);
+      console.error("Strong's lookup failed:", e);
+      if (!isMountedRef.current || seq !== sheetSeqRef.current) return;
+      setStrongsData(null);
+      setStrongsVerses([]);
     } finally {
-      setIsLoadingSheet(false);
+      if (isMountedRef.current && seq === sheetSeqRef.current) setIsLoadingSheet(false);
     }
   };
 
+  // Verse rows are memoised, so give them a stable callback that always calls
+  // the latest handler without invalidating the whole list.
+  openStrongsSheetRef.current = openStrongsSheet;
+  const handleTagPress = useCallback((id) => {
+    if (openStrongsSheetRef.current) openStrongsSheetRef.current(id);
+  }, []);
+
   const executeSearch = async (text) => {
-    if (!dbRef.current || !text.trim()) return;
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+
+    const seq = ++searchSeqRef.current;
     setIsSearching(true);
     setSelectedLetter(null);
+    setBrowseWords([]);
+
     try {
-      const cleanText = text.trim();
-      let query = '';
-      let params = [];
-
-      if (/^[HGhg]\s*\d+/.test(cleanText)) {
-        const targetId = padStrongs(cleanText);
-        const unpadded = normalizeStrongs(cleanText);
-        const stripped = `${unpadded.charAt(0)}${parseInt(unpadded.slice(1), 10)}`;
-        query = `
-          SELECT strongs_id, kjv_translations as word_use FROM greek_concordance_mappings
-          WHERE strongs_id = ? OR strongs_id = ? OR strongs_id = ?
-          UNION
-          SELECT strongs_id, kjv_translations as word_use FROM hebrew_concordance_mappings
-          WHERE strongs_id = ? OR strongs_id = ? OR strongs_id = ?
-          LIMIT 50;
-        `;
-        params = [targetId, unpadded, stripped, targetId, unpadded, stripped];
-      } else {
-        query = `
-          SELECT strongs_id, kjv_translations as word_use FROM greek_concordance_mappings WHERE kjv_translations LIKE ?
-          UNION
-          SELECT strongs_id, kjv_translations as word_use FROM hebrew_concordance_mappings WHERE kjv_translations LIKE ?
-          LIMIT 100;
-        `;
-        params = [`%${cleanText}%`, `%${cleanText}%`];
-      }
-
-      const rows = await dbRef.current.getAllAsync(query, params);
-      setSearchResults(rows || []);
-    } catch (e) { console.error(e); } finally { setIsSearching(false); }
+      const rows = await searchConcordance(cleanText);
+      if (!isMountedRef.current || seq !== searchSeqRef.current) return;
+      setSearchResults(rows);
+    } catch (e) {
+      console.error('Concordance search failed:', e);
+      if (isMountedRef.current && seq === searchSeqRef.current) setSearchResults([]);
+    } finally {
+      if (isMountedRef.current && seq === searchSeqRef.current) setIsSearching(false);
+    }
   };
 
   const handleLetterSelect = async (letter) => {
-    if (!dbRef.current) return;
     triggerHaptic();
+
+    const seq = ++searchSeqRef.current;
     setSelectedLetter(letter);
     setSearchQuery('');
     setIsSearching(true);
+
     try {
-      const query = `
-        SELECT strongs_id, kjv_translations as word_use FROM greek_concordance_mappings WHERE SUBSTR(LTRIM(kjv_translations), 1, 1) = ?
-        UNION
-        SELECT strongs_id, kjv_translations as word_use FROM hebrew_concordance_mappings WHERE SUBSTR(LTRIM(kjv_translations), 1, 1) = ?
-        LIMIT 200;
-      `;
-      const rows = await dbRef.current.getAllAsync(query, [letter.toUpperCase(), letter.toUpperCase()]);
-      setBrowseWords(rows || []);
-    } catch (e) { console.error(e); } finally { setIsSearching(false); }
+      const rows = await searchByLetter(letter);
+      if (!isMountedRef.current || seq !== searchSeqRef.current) return;
+      setBrowseWords(rows);
+    } catch (e) {
+      console.error('Concordance letter browse failed:', e);
+      if (isMountedRef.current && seq === searchSeqRef.current) setBrowseWords([]);
+    } finally {
+      if (isMountedRef.current && seq === searchSeqRef.current) setIsSearching(false);
+    }
   };
 
   const handleCrossReferenceJump = (bookId, chapter, verse) => {
@@ -535,10 +587,8 @@ export default function ConcordanceScreen({ navigation, route }) {
     if (sameChapter) {
       requestAnimationFrame(() => {
         setHighlightedVerse(verse);
-        if (flatListRef.current) {
-          flatListRef.current.scrollToIndex({ index: verse - 1, animated: true, viewPosition: 0.2 });
-        }
-        setTimeout(() => setHighlightedVerse(null), 1000);
+        scrollToVerseIndex(indexForVerse(verses, verse));
+        setTimeout(() => setHighlightedVerse(null), 4000);
       });
     } else {
       pendingJumpVerseRef.current = verse;
@@ -547,48 +597,59 @@ export default function ConcordanceScreen({ navigation, route }) {
     }
   };
 
-  useEffect(() => {
-    if (pendingJumpVerseRef.current != null && !isLoadingVerses && verses.length > 0) {
-      const verse = pendingJumpVerseRef.current;
-      pendingJumpVerseRef.current = null;
-      requestAnimationFrame(() => {
-        setHighlightedVerse(verse);
-        if (flatListRef.current) {
-          flatListRef.current.scrollToIndex({ index: verse - 1, animated: true, viewPosition: 0.2 });
-        }
-        setTimeout(() => setHighlightedVerse(null), 1000);
-      });
-    }
-  }, [verses, isLoadingVerses]);
-
   const availableChapters = useMemo(() => {
     const book = booksData.find(b => b.id === activeBookId);
     const count = book?.chapters || 50;
     return Array.from({ length: count }, (_, i) => i + 1);
   }, [activeBookId]);
 
-  const parseRefsString = (refsStr) => {
-    if (!refsStr) return [];
-    try {
-      const str = refsStr.trim();
-      if (str.startsWith('[')) return JSON.parse(str);
-      const groups = str.split(',').map(s => s.trim()).filter(Boolean);
-      return groups.map(g => {
-        const parts = g.split(';');
-        return parts.length === 3
-          ? { b: parseInt(parts[0]), c: parseInt(parts[1]), v: parseInt(parts[2]) }
-          : null;
-      }).filter(r => r && !isNaN(r.b));
-    } catch (e) { return []; }
-  };
+  const renderVerse = useCallback(({ item }) => (
+    <VerseRow
+      item={item}
+      isHighlighted={highlightedVerse === item.verse}
+      colors={colors}
+      captionSize={typography.caption.fontSize}
+      verseSize={verseSize}
+      verseLineHeight={verseLineHeight}
+      verseSpacing={verseSpacing}
+      onTagPress={handleTagPress}
+    />
+  ), [
+    highlightedVerse,
+    colors,
+    typography.caption.fontSize,
+    verseSize,
+    verseLineHeight,
+    verseSpacing,
+    handleTagPress,
+  ]);
 
-  const formatRefsDisplay = (refsStr) => {
-    const refs = parseRefsString(refsStr);
-    if (!refs.length) return refsStr || '—';
-    return refs.map(r => `${getBookName(r.b)} ${r.c}:${r.v}`).join(',  ');
-  };
+  // Parsed once per Strong's entry instead of on every render.
+  const strongsRefs = useMemo(() => parseRefsString(strongsRawRefs), [strongsRawRefs]);
 
-  // ─── DOWNLOAD SCREEN ──────────────────────────────────────────────────────────
+  // ─── ENGINE CHECK / DOWNLOAD SCREEN ───────────────────────────────────────────
+  if (isCheckingEngine) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.headerRow}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 10 }}>
+            <View style={{ height: 50, width: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="chevron-back" size={28} color={colors.primary} />
+            </View>
+          </TouchableOpacity>
+          <MixedText style={[styles.headerTitle, { color: colors.text, fontSize: typography.h1.fontSize }]}>Concordance</MixedText>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.centerContent}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <MixedText style={{ color: colors.subtext, marginTop: 14, fontSize: typography.body.fontSize }}>
+            Loading Concordance…
+          </MixedText>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (!isEngineDownloaded) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -629,6 +690,14 @@ export default function ConcordanceScreen({ navigation, route }) {
               எச்சரிக்கை: பதிவிறக்கம் செய்யும் போது செயலியை மூடவோ அல்லது பின்னால் செல்லவோ கூடாது!
             </MixedText>
           </View>
+
+          {engineError ? (
+            <View style={{ backgroundColor: 'rgba(255, 149, 0, 0.12)', padding: 12, borderRadius: 10, marginBottom: 20, marginHorizontal: 20 }}>
+              <MixedText style={{ color: '#FF9500', textAlign: 'center', fontSize: typography.subtext.fontSize, lineHeight: 20 }}>
+                {engineError}
+              </MixedText>
+            </View>
+          ) : null}
 
           {isDownloading ? (
             <View style={styles.progressContainer}>
@@ -671,8 +740,8 @@ export default function ConcordanceScreen({ navigation, route }) {
             style={{ marginRight: 10 }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <View style={{ height: 50, width: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
-              <Ionicons name="chevron-back" size={28} color={colors.primary} />
+            <View style={{ height: 42, width: 42, borderRadius: 21, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="chevron-back" size={26} color={colors.primary} />
             </View>
           </TouchableOpacity>
 
@@ -681,7 +750,7 @@ export default function ConcordanceScreen({ navigation, route }) {
               onPress={() => { triggerHaptic(); setPickerStep('book'); setPickerVisible(true); }}
               style={[styles.pickerBtn, { borderRightWidth: 1, borderRightColor: colors.border }]}
             >
-              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '800' }} numberOfLines={1}>
+              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '800', flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
                 {getBookName(activeBookId)}
               </MixedText>
               <Ionicons name="caret-down" size={11} color={colors.primary} style={{ marginLeft: 4 }} />
@@ -718,7 +787,7 @@ export default function ConcordanceScreen({ navigation, route }) {
       </View>
 
       {/* VERSE LIST */}
-      {isLoadingVerses ? (
+      {isLoadingVerses && verses.length === 0 ? (
         <View style={styles.centerContent}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -728,29 +797,18 @@ export default function ConcordanceScreen({ navigation, route }) {
           data={verses}
           keyExtractor={(item) => `v-${item.verse}`}
           contentContainerStyle={{ padding: 15, paddingBottom: 100 }}
-          onScrollToIndexFailed={(info) => {
-            setTimeout(() => {
-              if (flatListRef.current) {
-                flatListRef.current.scrollToIndex({ index: info.index, animated: true });
-              }
-            }, 500);
-          }}
-          renderItem={({ item }) => {
-            const isHighlighted = highlightedVerse === item.verse;
-            return (
-              <Animated.View style={[
-                styles.verseContainer,
-                isHighlighted && { backgroundColor: 'rgba(255,215,0,0.22)', borderRadius: 10, padding: 6 }
-              ]}>
-                <View style={[styles.verseNumBubble, { backgroundColor: colors.glow, borderColor: colors.primary }]}>
-                  <MixedText style={{ color: colors.primary, fontWeight: '700', fontSize: typography.caption.fontSize }}>{item.verse}</MixedText>
-                </View>
-                <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
-                  {renderTaggedText(item.tagged_text)}
-                </View>
-              </Animated.View>
-            );
-          }}
+          onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
+          // Keep the mounted window small: a chapter like Psalm 119 has 176
+          // verses and thousands of Strong's tags. The old defaults kept many
+          // screens of that view tree alive and pushed low-RAM phones into OOM.
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          updateCellsBatchingPeriod={40}
+          windowSize={9}
+          removeClippedSubviews={Platform.OS === 'android'}
+          renderItem={renderVerse}
+          onScrollToIndexFailed={handleScrollToIndexFailed}
         />
       )}
 
@@ -780,17 +838,11 @@ export default function ConcordanceScreen({ navigation, route }) {
           triggerHaptic();
           setActiveChapter(ch);
           setPickerStep('verse');
-          if (dbRef.current) {
-            try {
-              const res = await dbRef.current.getAllAsync(
-                'SELECT MAX(verse) as maxVerse FROM bible_verses WHERE book_id = ? AND chapter = ?',
-                [activeBookId, ch]
-              );
-              const maxV = res[0]?.maxVerse || 30;
-              setPickerVerses(Array.from({ length: maxV }, (_, i) => i + 1));
-            } catch (e) {
-              setPickerVerses(Array.from({ length: 30 }, (_, i) => i + 1));
-            }
+          try {
+            const maxV = (await getMaxVerse(activeBookId, ch)) || 30;
+            setPickerVerses(Array.from({ length: maxV }, (_, i) => i + 1));
+          } catch (e) {
+            setPickerVerses(Array.from({ length: 30 }, (_, i) => i + 1));
           }
         }}
         onVerseSelect={(v) => {
@@ -1122,7 +1174,7 @@ and redownload the file fully.`}
                     <View style={styles.detailRow}>
                       <MixedText style={[styles.detailLabel, { color: colors.primary }]}>references list</MixedText>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
-                        {parseRefsString(strongsRawRefs).map((ref, idx) => (
+                        {strongsRefs.slice(0, 150).map((ref, idx) => (
                           <TouchableOpacity
                             key={`ref-${idx}`}
                             onPress={() => handleCrossReferenceJump(ref.b, ref.c, ref.v)}
@@ -1134,6 +1186,11 @@ and redownload the file fully.`}
                             </MixedText>
                           </TouchableOpacity>
                         ))}
+                        {strongsRefs.length > 150 && (
+                          <MixedText style={{ color: colors.subtext, fontSize: sheetFontSize - 4, marginTop: 6 }}>
+                            +{strongsRefs.length - 150} more
+                          </MixedText>
+                        )}
                       </View>
                     </View>
                   ) : null}
@@ -1164,7 +1221,7 @@ and redownload the file fully.`}
                           <Ionicons name="arrow-forward-outline" size={13} color={colors.primary} style={{ marginLeft: 6 }} />
                         </View>
                         <MixedText style={{ color: colors.text, fontSize: sheetFontSize - 2, lineHeight: sheetFontSize + 8 }} numberOfLines={3}>
-                          {vItem.tagged_text.replace(HTML_TAG_REGEX, '').replace(/<[HG]\d+>/g, '')}
+                          {(vItem.tagged_text || '').replace(HTML_TAG_REGEX, '').replace(/<[HG]\d+>/g, '')}
                         </MixedText>
                       </TouchableOpacity>
                     ))}
@@ -1197,17 +1254,18 @@ const styles = StyleSheet.create({
   progressBarFill: { height: '100%', borderRadius: 3 },
 
   // Header
-  headerWrapper: { paddingHorizontal: 14, paddingBottom: 8, paddingTop: 4 },
-  actionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingVertical: 6, borderRadius: 22, borderWidth: 1, overflow: 'hidden' },
+  headerWrapper: { paddingHorizontal: 15, paddingBottom: 10, paddingTop: 5 },
+  actionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
   iconBtn: { padding: 9 },
-  centerPickersContainer: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(128,128,128,0.09)', borderRadius: 14, marginHorizontal: 6 },
-  pickerBtn: { flex: 1, paddingVertical: 8, justifyContent: 'center', alignItems: 'center', flexDirection: 'row' },
+  centerPickersContainer: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(128,128,128,0.1)', borderRadius: 15, marginHorizontal: 6, height: 40 },
+  pickerBtn: { flex: 1, height: '100%', justifyContent: 'center', alignItems: 'center', flexDirection: 'row' },
 
   // Verse list
   verseContainer: { flexDirection: 'row', marginBottom: 16, paddingHorizontal: 4 },
+  verseBody: { flex: 1 },
+  verseHighlighted: { backgroundColor: 'rgba(255,215,0,0.22)', borderRadius: 10, padding: 6 },
   verseNumBubble: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', marginRight: 12, marginTop: 5, flexShrink: 0 },
   strongTagChip: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5, marginHorizontal: 1.5, justifyContent: 'center', alignItems: 'center' },
-  strongTagText: { fontSize: 10, fontWeight: '700' },
 
   // Modals
   modalOverlay: { flex: 1, justifyContent: 'flex-end' },

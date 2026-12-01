@@ -15,6 +15,7 @@ import FontPickerModal from '../components/FontPickerModal';
 import { useNavigation } from '@react-navigation/native';
 import { EGW_BOOKS_DATA } from '../data/egwBooks'; 
 import { DB_DIRECTORY, dbPath, ensureDbDirectory } from '../utils/dbPaths';
+import { closeConcordanceDb } from '../utils/ConcordanceDb';
 
 // Enable LayoutAnimation for Android
 // LayoutAnimation is enabled by default in the New Architecture.
@@ -213,6 +214,19 @@ export default function SettingsScreen() {
       const uri = fileName.startsWith('mag_')
         ? FileSystem.documentDirectory + 'SQLite/' + fileName
         : dbPath(fileName);
+
+      if (fileName.toLowerCase() === CONCORDANCE_FILE) {
+        // Close the shared connection before removing the file, otherwise the
+        // open handle keeps the old database alive (and stale WAL files can be
+        // replayed over the next download).
+        await closeConcordanceDb();
+        for (const suffix of ['-wal', '-shm', '-journal']) {
+          try {
+            await FileSystem.deleteAsync(uri + suffix, { idempotent: true });
+          } catch (e) {}
+        }
+      }
+
       await FileSystem.deleteAsync(uri, { idempotent: true });
       
       if (fileName.toLowerCase() === CONCORDANCE_FILE) {

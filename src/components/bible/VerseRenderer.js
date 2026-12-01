@@ -1,6 +1,6 @@
 import MixedText from '../MixedText.js';
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSettings } from '../../context/SettingsContext';
 import { FontRoleProvider } from '../../theme/FontRoleContext';
@@ -23,7 +23,7 @@ const VerseRenderer = React.memo(({
   const { typography } = useSettings();
 
   let bgStyle = { padding: 10, borderRadius: 12 };
-  if (isTargetHighlighted) bgStyle.backgroundColor = isDark ? 'rgba(0, 240, 255, 0.2)' : 'rgba(180, 95, 6, 0.15)';
+  if (isTargetHighlighted) bgStyle.backgroundColor = isDark ? 'rgba(0, 240, 255, 0.28)' : 'rgba(180, 95, 6, 0.18)';
   else if (isSelected) bgStyle.backgroundColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)';
 
   const renderHighlightedText = (text, query) => {
@@ -43,9 +43,9 @@ const VerseRenderer = React.memo(({
       onLongPress={() => onLongPress(item)}
       onPress={() => onToggleSelection(item)}
     >
-      <View style={{ width: 30, alignItems: 'center', marginRight: 10, marginTop: 5 }}>
+      <View style={{ width: 36, alignItems: 'center', marginRight: 10, marginTop: 3 }}>
         <View style={[styles.verseNumBubble, { backgroundColor: isSelected ? colors.primary : colors.glow, borderColor: colors.primary }]}>
-          <MixedText style={{ color: isSelected ? (isDark ? '#000' : '#FFF') : colors.primary, fontWeight: 'bold', fontSize: typography.caption.fontSize }}>
+          <MixedText style={{ color: isSelected ? (isDark ? '#000' : '#FFF') : colors.primary, fontWeight: 'bold', fontSize: typography.caption.fontSize + 3 }}>
             {item.verse}
           </MixedText>
         </View>
@@ -75,7 +75,7 @@ const VerseRenderer = React.memo(({
 
 const styles = StyleSheet.create({
   verseContainer: { flexDirection: 'row', marginBottom: 5, marginHorizontal: -10 },
-  verseNumBubble: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, justifyContent: 'center', alignItems: 'center' }
+  verseNumBubble: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, justifyContent: 'center', alignItems: 'center' }
 });
 
 export default VerseRenderer;

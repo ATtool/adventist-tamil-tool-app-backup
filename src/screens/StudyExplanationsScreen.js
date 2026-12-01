@@ -1,8 +1,8 @@
 import MixedText from '../components/MixedText.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  View, Text, StyleSheet, TouchableOpacity, Alert, Dimensions, ScrollView, 
-  ActivityIndicator, Image, Modal, Share, Platform
+  View, StyleSheet, TouchableOpacity, Alert, Dimensions, ScrollView, 
+  ActivityIndicator, Image, Modal, Share
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { useSettings } from '../context/SettingsContext';
 import BiblePickers from '../components/bible/BiblePickers';
 import InAppBrowser from '../components/InAppBrowser';
@@ -519,45 +520,61 @@ export default function StudyExplanationsScreen({ navigation, route }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
       
-      {/* HEADER SECTION */}
-      <View style={[styles.actionHeader, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <TouchableOpacity onPress={() => { Speech.stop(); navigation.goBack(); }} style={{ marginRight: 10 }}>
-          <View style={{ height: 50, width: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
-            <Ionicons name="chevron-back" size={28} color={colors.primary} />
-          </View>
-        </TouchableOpacity>
+      {/* HEADER SECTION — same pill header as the Bible/Concordance screens */}
+      <View style={styles.headerWrapper}>
+        <BlurView intensity={isDark ? 40 : 80} tint={isDark ? "dark" : "light"} style={[styles.actionHeader, { borderColor: colors.border }]}>
 
-        <View style={{ flex: 1, alignItems: 'center' }}>
-          <View style={styles.triSplitHeader}>
-            <TouchableOpacity style={[styles.triSplitBtn, { borderColor: colors.primary, backgroundColor: colors.glow }]} onPress={openBookPicker}>
-              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>{getBookNameEn(activeBookId)}</MixedText>
-              <Ionicons name="caret-down" size={12} color={colors.primary} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-            
-            <TouchableOpacity style={[styles.triSplitBtn, { borderColor: colors.primary, backgroundColor: colors.glow, marginHorizontal: 6 }]} onPress={openChapterPicker}>
-              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>Ch {activeChapter}</MixedText>
-              <Ionicons name="caret-down" size={12} color={colors.primary} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-
-            <TouchableOpacity style={[styles.triSplitBtn, { borderColor: colors.primary, backgroundColor: colors.glow }]} onPress={openVersePicker}>
-              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>Vs {activeVerse}</MixedText>
-              <Ionicons name="caret-down" size={12} color={colors.primary} style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity onPress={() => { triggerHaptic(); setBrowserUrl(`https://bibletools.info/${BT_BOOKS[activeBookId - 1]}_${activeChapter}.${activeVerse}`); setBrowserTitle("Bible Tool.info"); setBrowserVisible(true); }} style={{ marginTop: 8 }}>
-            <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize, textDecorationLine: 'underline' }}>Visit official site - Bible Tool.info</MixedText>
+          <TouchableOpacity
+            onPress={() => { Speech.stop(); navigation.goBack(); }}
+            style={{ marginRight: 10 }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <View style={{ height: 42, width: 42, borderRadius: 21, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="chevron-back" size={26} color={colors.primary} />
+            </View>
           </TouchableOpacity>
-        </View>
 
-        <View style={{ flexDirection: 'row' }}>
-           <TouchableOpacity onPress={() => setReadingFontSize(Math.min(readingFontSize + 2, appFontSize + 8))} style={styles.iconBtn}>
-              <MixedText style={{ fontSize: typography.body.fontSize, fontWeight: 'bold', color: colors.primary }}>A+</MixedText>
-           </TouchableOpacity>
-           <TouchableOpacity onPress={() => setReadingFontSize(Math.max(readingFontSize - 2, appFontSize - 2))} style={styles.iconBtn}>
-              <MixedText style={{ fontSize: typography.body.fontSize, fontWeight: 'bold', color: colors.primary }}>A-</MixedText>
-           </TouchableOpacity>
-        </View>
+          <View style={styles.centerPickersContainer}>
+            <TouchableOpacity onPress={openBookPicker} style={[styles.pickerBtn, { borderRightWidth: 1, borderRightColor: colors.border }]}>
+              <MixedText numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '800', flexShrink: 1 }}>
+                {getBookNameEn(activeBookId)}
+              </MixedText>
+              <Ionicons name="caret-down" size={11} color={colors.primary} style={{ marginLeft: 4, flexShrink: 0 }} />
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={openChapterPicker} style={[styles.pickerBtn, { borderRightWidth: 1, borderRightColor: colors.border }]}>
+              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '800' }}>
+                {activeChapter}
+              </MixedText>
+              <Ionicons name="caret-down" size={11} color={colors.primary} style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={openVersePicker} style={styles.pickerBtn}>
+              <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '800' }}>
+                {activeVerse}
+              </MixedText>
+              <Ionicons name="caret-down" size={11} color={colors.primary} style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <TouchableOpacity onPress={() => setReadingFontSize(Math.min(readingFontSize + 2, appFontSize + 8))} style={styles.iconBtn} hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}>
+              <MixedText style={{ fontSize: typography.body.fontSize, fontWeight: '800', color: colors.text }}>A+</MixedText>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setReadingFontSize(Math.max(readingFontSize - 2, appFontSize - 2))} style={styles.iconBtn} hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}>
+              <MixedText style={{ fontSize: typography.body.fontSize, fontWeight: '800', color: colors.text }}>A−</MixedText>
+            </TouchableOpacity>
+          </View>
+        </BlurView>
+
+        <TouchableOpacity
+          onPress={() => { triggerHaptic(); setBrowserUrl(`https://bibletools.info/${BT_BOOKS[activeBookId - 1]}_${activeChapter}.${activeVerse}`); setBrowserTitle("Bible Tool.info"); setBrowserVisible(true); }}
+          style={{ alignSelf: 'center', marginTop: 6 }}
+        >
+          <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize, textDecorationLine: 'underline' }}>
+            Visit official site - Bible Tool.info
+          </MixedText>
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 15 }} showsVerticalScrollIndicator={false}>
@@ -747,9 +764,10 @@ const styles = StyleSheet.create({
   progressContainer: { width: '100%', alignItems: 'center', marginTop: 10 },
   progressBarBg: { width: '80%', height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 10 },
   progressBarFill: { height: '100%' },
-  actionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', padding: 10, borderBottomWidth: 1 },
-  triSplitHeader: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  triSplitBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1 },
+  headerWrapper: { paddingHorizontal: 15, paddingBottom: 10, paddingTop: 5 },
+  actionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  centerPickersContainer: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(128,128,128,0.1)', borderRadius: 15, marginHorizontal: 6, height: 40 },
+  pickerBtn: { flex: 1, height: '100%', justifyContent: 'center', alignItems: 'center', flexDirection: 'row' },
   card: { padding: 15, borderRadius: 15, borderWidth: 1, marginBottom: 15 },
   tinyPill: { width: 28, height: 28, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginLeft: 6, borderWidth: 1 },
   modalOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
