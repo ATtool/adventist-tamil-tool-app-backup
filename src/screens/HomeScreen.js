@@ -12,7 +12,7 @@ import { getInputFontFamily } from '../theme/fontUtils';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { isRunningInExpoGo } from 'expo';
 import InAppBrowser from '../components/InAppBrowser';
 
 import appConfig from '../../app.json'; 
@@ -22,7 +22,9 @@ const { width, height } = Dimensions.get('window');
 // Expo Go's notification channel module currently throws a native
 // NullPointerException. Notifications still work through Android's fallback
 // channel, so skip channel setup there and keep it for real builds.
-const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+// `isRunningInExpoGo()` is the same check expo-notifications uses internally,
+// which is more reliable than comparing Constants.executionEnvironment.
+const IS_EXPO_GO = isRunningInExpoGo();
 
 const FAB_SIZE = Math.round(Math.min(74, Math.max(52, width * 0.145)));
 const FAB_ICON_SIZE = Math.round(FAB_SIZE * 0.46);
