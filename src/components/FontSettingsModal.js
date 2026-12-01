@@ -22,7 +22,7 @@ import {
 import FontPickerModal from './FontPickerModal';
 
 const TAMIL_SAMPLE = 'யேசு கிறிஸ்து உங்களை நேசிக்கிறார்';
-const ENGLISH_SAMPLE = 'Jesus Christ loves you';
+const ENGLISH_SAMPLE = 'God Bless You';
 
 const FontRow = ({ label, value, onPress, colors, sublabel }) => (
   <TouchableOpacity activeOpacity={0.75} onPress={onPress} style={[styles.row, { borderBottomColor: colors.border }]}>

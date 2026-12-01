@@ -16,7 +16,7 @@ import { getFontsForLanguage, resolveFace } from '../theme/fontUtils';
 import { loadAllFontPreviews } from '../theme/fontLoader';
 
 const TAMIL_SAMPLE = 'யேசு கிறிஸ்து உங்களை நேசிக்கிறார்';
-const ENGLISH_SAMPLE = 'Jesus Christ loves you';
+const ENGLISH_SAMPLE = 'God Bless You';
 
 /**
  * Full-screen font list.  Every row renders its sample in that font, so the
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 8,
   },
-  sample: { fontSize: 18 },
+  sample: { fontSize: 22, lineHeight: 30 },
   name: { fontSize: 11, marginTop: 4 },
   inheritTitle: { fontSize: 15, fontWeight: '600' },
 });

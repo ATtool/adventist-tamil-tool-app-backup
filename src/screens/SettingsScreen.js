@@ -10,6 +10,7 @@ import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSettings } from '../context/SettingsContext';
+import { resolveFace } from '../theme/fontUtils';
 import FontSettingsModal from '../components/FontSettingsModal';
 import FontPickerModal from '../components/FontPickerModal';
 import { useNavigation } from '@react-navigation/native';
@@ -55,6 +56,10 @@ export default function SettingsScreen() {
   const [downloadedEGWBooks, setDownloadedEGWBooks] = useState([]); 
   const [isConcordanceDownloaded, setIsConcordanceDownloaded] = useState(false);
   const [isStudyDownloaded, setIsStudyDownloaded] = useState(false);
+
+  // Live preview faces for the Font & Typography card.
+  const englishPreviewFace = resolveFace(resolvedFonts.masterEnglish, false, false);
+  const tamilPreviewFace = resolveFace(resolvedFonts.masterTamil, false, false);
 
   // Accordion state (null means all closed, otherwise stores the active section key)
   const [expandedSection, setExpandedSection] = useState(null);
@@ -390,6 +395,48 @@ export default function SettingsScreen() {
           <MixedText style={[styles.sectionTitle, { color: colors.primary, marginTop: 30, fontSize: typography.h2.fontSize, includeFontPadding: false }]}>FONT & TYPOGRAPHY</MixedText>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, paddingHorizontal: 0 }]}>
             <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setFontPicker({ language: 'english' });
+              }}
+              style={[styles.fontPreview, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+            >
+              <View style={styles.fontPreviewHeader}>
+                <Text style={[styles.fontPreviewLabel, { color: colors.subtext }]}>PREVIEW</Text>
+                <Text style={{ color: colors.primary, fontSize: typography.subtext.fontSize, fontWeight: '600' }} numberOfLines={1}>
+                  {resolvedFonts.masterEnglish.name}
+                </Text>
+              </View>
+              <Text
+                style={{
+                  fontFamily: englishPreviewFace.family,
+                  fontWeight: englishPreviewFace.syntheticBold ? 'bold' : 'normal',
+                  fontStyle: englishPreviewFace.syntheticItalic ? 'italic' : 'normal',
+                  color: colors.text,
+                  fontSize: 27,
+                  includeFontPadding: false,
+                }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                God Bless You
+              </Text>
+              <Text
+                style={{
+                  fontFamily: tamilPreviewFace.family,
+                  color: colors.subtext,
+                  fontSize: 14,
+                  marginTop: 4,
+                  includeFontPadding: false,
+                }}
+                numberOfLines={1}
+              >
+                யேசு கிறிஸ்து உங்களை நேசிக்கிறார்
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
               style={[styles.cardRow, { paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border }]}
               onPress={() => {
                 if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -675,6 +722,9 @@ const styles = StyleSheet.create({
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15 },
   rowLeft: { flexDirection: 'row', alignItems: 'center' },
   rowText: { marginLeft: 15, fontWeight: '500' },
+  fontPreview: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 16 },
+  fontPreviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  fontPreviewLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   themeIconCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   themeSegmentContainer: { flexDirection: 'row', borderRadius: 14, padding: 3, borderWidth: 1 },
   themeSegmentBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 11 },

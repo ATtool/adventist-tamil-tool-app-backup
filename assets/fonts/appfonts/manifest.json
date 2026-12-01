@@ -315,212 +315,145 @@
       }
     },
     {
-      "id": "ebGaramond",
-      "name": "EB Garamond",
+      "id": "aclonica",
+      "name": "Aclonica",
       "language": "english",
-      "family": "EB Garamond",
+      "family": "Aclonica",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/ebGaramond-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/ebGaramond-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/ebGaramond-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/ebGaramond-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/ebGaramond-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/ebGaramond-Bold.ttf"
+        "regular": "assets/fonts/appfonts/aclonica-Regular.ttf"
       }
     },
     {
-      "id": "merriweather",
-      "name": "Merriweather",
+      "id": "acme",
+      "name": "Acme",
       "language": "english",
-      "family": "Merriweather",
+      "family": "Acme",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/merriweather-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/merriweather-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/merriweather-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/merriweather-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/merriweather-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/merriweather-Bold.ttf"
+        "regular": "assets/fonts/appfonts/acme-Regular.ttf"
       }
     },
     {
-      "id": "lora",
-      "name": "Lora",
+      "id": "agbalumo",
+      "name": "Agbalumo",
       "language": "english",
-      "family": "Lora",
+      "family": "Agbalumo",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/lora-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/lora-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/lora-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/lora-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/lora-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/lora-Bold.ttf"
+        "regular": "assets/fonts/appfonts/agbalumo-Regular.ttf"
       }
     },
     {
-      "id": "playfairDisplay",
-      "name": "Playfair Display",
+      "id": "akayaKanadaka",
+      "name": "Akaya Kanadaka",
       "language": "english",
-      "family": "Playfair Display",
+      "family": "Akaya Kanadaka",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/playfairDisplay-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/playfairDisplay-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/playfairDisplay-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/playfairDisplay-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/playfairDisplay-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/playfairDisplay-Bold.ttf"
+        "regular": "assets/fonts/appfonts/akayaKanadaka-Regular.ttf"
       }
     },
     {
-      "id": "libreBaskerville",
-      "name": "Libre Baskerville",
+      "id": "berkshireSwash",
+      "name": "Berkshire Swash",
       "language": "english",
-      "family": "Libre Baskerville",
+      "family": "Berkshire Swash",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/libreBaskerville-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/libreBaskerville-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/libreBaskerville-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/libreBaskerville-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/libreBaskerville-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/libreBaskerville-Bold.ttf"
+        "regular": "assets/fonts/appfonts/berkshireSwash-Regular.ttf"
       }
     },
     {
-      "id": "crimsonText",
-      "name": "Crimson Text",
+      "id": "ephesis",
+      "name": "Ephesis",
       "language": "english",
-      "family": "Crimson Text",
+      "family": "Ephesis",
       "weights": [
-        400,
-        700
+        400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/crimsonText-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/crimsonText-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/crimsonText-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/crimsonText-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/crimsonText-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/crimsonText-Bold.ttf"
+        "regular": "assets/fonts/appfonts/ephesis-Regular.ttf"
       }
     },
     {
-      "id": "sourceSerif4",
-      "name": "Source Serif 4",
+      "id": "lexend",
+      "name": "Lexend",
       "language": "english",
-      "family": "Source Serif 4",
+      "family": "Lexend",
       "weights": [
         400,
         700
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/sourceSerif4-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/sourceSerif4-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/sourceSerif4-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/sourceSerif4-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/sourceSerif4-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/sourceSerif4-Bold.ttf"
+        "regular": "assets/fonts/appfonts/lexend-Regular.ttf",
+        "bold": "assets/fonts/appfonts/lexend-Bold.ttf"
       }
     },
     {
-      "id": "bitter",
-      "name": "Bitter",
+      "id": "gilroy",
+      "name": "Gilroy",
       "language": "english",
-      "family": "Bitter",
+      "family": "Gilroy",
       "weights": [
         400,
         700
       ],
       "hasItalic": true,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/bitter-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/bitter-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/bitter-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/bitter-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/bitter-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/bitter-Bold.ttf"
+        "regular": "assets/fonts/appfonts/gilroy-Regular.otf",
+        "bold": "assets/fonts/appfonts/gilroy-Bold.otf",
+        "italic": "assets/fonts/appfonts/gilroy-Italic.otf",
+        "boldItalic": "assets/fonts/appfonts/gilroy-BoldItalic.otf"
       }
     },
     {
-      "id": "ptSerif",
-      "name": "PT Serif",
+      "id": "lufga",
+      "name": "Lufga",
       "language": "english",
-      "family": "PT Serif",
+      "family": "Lufga",
       "weights": [
         400,
         700
       ],
       "hasItalic": true,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/ptSerif-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/ptSerif-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/ptSerif-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/ptSerif-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/ptSerif-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/ptSerif-Bold.ttf"
+        "regular": "assets/fonts/appfonts/lufga-Regular.ttf",
+        "bold": "assets/fonts/appfonts/lufga-Bold.ttf",
+        "italic": "assets/fonts/appfonts/lufga-Italic.ttf",
+        "boldItalic": "assets/fonts/appfonts/lufga-BoldItalic.ttf"
       }
     },
     {
-      "id": "spectral",
-      "name": "Spectral",
+      "id": "gilmer",
+      "name": "Gilmer",
       "language": "english",
-      "family": "Spectral",
+      "family": "Gilmer",
       "weights": [
         400,
         700
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/spectral-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/spectral-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/spectral-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/spectral-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/spectral-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/spectral-Bold.ttf"
-      }
-    },
-    {
-      "id": "literata",
-      "name": "Literata",
-      "language": "english",
-      "family": "Literata",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/literata-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/literata-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/literata-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/literata-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/literata-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/literata-Bold.ttf"
+        "regular": "assets/fonts/appfonts/gilmer-Regular.ttf",
+        "bold": "assets/fonts/appfonts/gilmer-Bold.ttf"
       }
     },
     {
@@ -534,145 +467,10 @@
       ],
       "hasItalic": true,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/inter-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/inter-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/inter-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/inter-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/inter-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/inter-Bold.ttf"
-      }
-    },
-    {
-      "id": "openSans",
-      "name": "Open Sans",
-      "language": "english",
-      "family": "Open Sans",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/openSans-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/openSans-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/openSans-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/openSans-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/openSans-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/openSans-Bold.ttf"
-      }
-    },
-    {
-      "id": "lato",
-      "name": "Lato",
-      "language": "english",
-      "family": "Lato",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/lato-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/lato-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/lato-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/lato-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/lato-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/lato-Bold.ttf"
-      }
-    },
-    {
-      "id": "montserrat",
-      "name": "Montserrat",
-      "language": "english",
-      "family": "Montserrat",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/montserrat-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/montserrat-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/montserrat-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/montserrat-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/montserrat-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/montserrat-Bold.ttf"
-      }
-    },
-    {
-      "id": "poppins",
-      "name": "Poppins",
-      "language": "english",
-      "family": "Poppins",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/poppins-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/poppins-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/poppins-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/poppins-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/poppins-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/poppins-Bold.ttf"
-      }
-    },
-    {
-      "id": "nunito",
-      "name": "Nunito",
-      "language": "english",
-      "family": "Nunito",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/nunito-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/nunito-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/nunito-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/nunito-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/nunito-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/nunito-Bold.ttf"
-      }
-    },
-    {
-      "id": "raleway",
-      "name": "Raleway",
-      "language": "english",
-      "family": "Raleway",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/raleway-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/raleway-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/raleway-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/raleway-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/raleway-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/raleway-Bold.ttf"
-      }
-    },
-    {
-      "id": "atkinsonHyperlegible",
-      "name": "Atkinson Hyperlegible",
-      "language": "english",
-      "family": "Atkinson Hyperlegible",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/atkinsonHyperlegible-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/atkinsonHyperlegible-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/atkinsonHyperlegible-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/atkinsonHyperlegible-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/atkinsonHyperlegible-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/atkinsonHyperlegible-Bold.ttf"
+        "regular": "assets/fonts/appfonts/inter-Regular.ttf",
+        "bold": "assets/fonts/appfonts/inter-Bold.ttf",
+        "italic": "assets/fonts/appfonts/inter-italicRegular.ttf",
+        "boldItalic": "assets/fonts/appfonts/inter-italicBold.ttf"
       }
     }
   ]
