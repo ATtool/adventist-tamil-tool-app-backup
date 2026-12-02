@@ -27,272 +27,133 @@
       }
     },
     {
-      "id": "notoSansTamil",
-      "name": "Noto Sans Tamil",
+      "id": "tamil001",
+      "name": "Tamil001",
       "language": "tamil",
-      "family": "Noto Sans Tamil",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/notoSansTamil-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/notoSansTamil-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/notoSansTamil-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/notoSansTamil-Bold.ttf"
-      }
-    },
-    {
-      "id": "notoSerifTamil",
-      "name": "Noto Serif Tamil",
-      "language": "tamil",
-      "family": "Noto Serif Tamil",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": true,
-      "files": {
-        "italicRegular": "assets/fonts/appfonts/notoSerifTamil-italicRegular.ttf",
-        "italicBold": "assets/fonts/appfonts/notoSerifTamil-italicBold.ttf",
-        "Regular": "assets/fonts/appfonts/notoSerifTamil-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/notoSerifTamil-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/notoSerifTamil-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/notoSerifTamil-Bold.ttf"
-      }
-    },
-    {
-      "id": "muktaMalar",
-      "name": "Mukta Malar",
-      "language": "tamil",
-      "family": "Mukta Malar",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/muktaMalar-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/muktaMalar-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/muktaMalar-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/muktaMalar-Bold.ttf"
-      }
-    },
-    {
-      "id": "hindMadurai",
-      "name": "Hind Madurai",
-      "language": "tamil",
-      "family": "Hind Madurai",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/hindMadurai-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/hindMadurai-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/hindMadurai-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/hindMadurai-Bold.ttf"
-      }
-    },
-    {
-      "id": "catamaran",
-      "name": "Catamaran",
-      "language": "tamil",
-      "family": "Catamaran",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/catamaran-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/catamaran-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/catamaran-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/catamaran-Bold.ttf"
-      }
-    },
-    {
-      "id": "anekTamil",
-      "name": "Anek Tamil",
-      "language": "tamil",
-      "family": "Anek Tamil",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/anekTamil-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/anekTamil-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/anekTamil-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/anekTamil-Bold.ttf"
-      }
-    },
-    {
-      "id": "balooThambi2",
-      "name": "Baloo Thambi 2",
-      "language": "tamil",
-      "family": "Baloo Thambi 2",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/balooThambi2-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/balooThambi2-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/balooThambi2-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/balooThambi2-Bold.ttf"
-      }
-    },
-    {
-      "id": "meeraInimai",
-      "name": "Meera Inimai",
-      "language": "tamil",
-      "family": "Meera Inimai",
+      "family": "Tamil001",
       "weights": [
         400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/meeraInimai-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/meeraInimai-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/meeraInimai-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/meeraInimai-Regular.ttf"
+        "regular": "assets/fonts/Tamil001.ttf"
       }
     },
     {
-      "id": "pavanam",
-      "name": "Pavanam",
+      "id": "tamil005",
+      "name": "Tamil005",
       "language": "tamil",
-      "family": "Pavanam",
+      "family": "Tamil005",
       "weights": [
         400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/pavanam-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/pavanam-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/pavanam-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/pavanam-Regular.ttf"
+        "regular": "assets/fonts/Tamil005.ttf"
       }
     },
     {
-      "id": "kavivanar",
-      "name": "Kavivanar",
+      "id": "tamil004",
+      "name": "Tamil004",
       "language": "tamil",
-      "family": "Kavivanar",
+      "family": "Tamil004",
       "weights": [
         400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/kavivanar-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/kavivanar-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/kavivanar-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/kavivanar-Regular.ttf"
+        "regular": "assets/fonts/Tamil004.ttf"
       }
     },
     {
-      "id": "arimaMadurai",
-      "name": "Arima Madurai",
+      "id": "tamil033",
+      "name": "Tamil033",
       "language": "tamil",
-      "family": "Arima",
-      "weights": [
-        400,
-        700
-      ],
-      "hasItalic": false,
-      "files": {
-        "Regular": "assets/fonts/appfonts/arimaMadurai-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/arimaMadurai-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/arimaMadurai-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/arimaMadurai-Bold.ttf"
-      }
-    },
-    {
-      "id": "coiny",
-      "name": "Coiny",
-      "language": "tamil",
-      "family": "Coiny",
+      "family": "Tamil033",
       "weights": [
         400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/coiny-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/coiny-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/coiny-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/coiny-Regular.ttf"
+        "regular": "assets/fonts/Tamil033.ttf"
       }
     },
     {
-      "id": "oi",
-      "name": "Oi",
+      "id": "tamil022",
+      "name": "Tamil022",
       "language": "tamil",
-      "family": "Oi",
+      "family": "Tamil022",
       "weights": [
         400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/oi-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/oi-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/oi-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/oi-Regular.ttf"
+        "regular": "assets/fonts/Tamil022.ttf"
       }
     },
     {
-      "id": "tiroTamil",
-      "name": "Tiro Tamil",
+      "id": "tamil041",
+      "name": "Tamil041",
       "language": "tamil",
-      "family": "Tiro Tamil",
+      "family": "Tamil041",
       "weights": [
         400
       ],
-      "hasItalic": true,
+      "hasItalic": false,
       "files": {
-        "italicRegular": "assets/fonts/appfonts/tiroTamil-italicRegular.ttf",
-        "Regular": "assets/fonts/appfonts/tiroTamil-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/tiroTamil-Regular.ttf",
-        "Italic": "assets/fonts/appfonts/tiroTamil-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/tiroTamil-Regular.ttf"
+        "regular": "assets/fonts/Tamil041.ttf"
       }
     },
     {
-      "id": "karlaTamilInclined",
-      "name": "Karla Tamil Inclined",
+      "id": "tamil042",
+      "name": "Tamil042",
       "language": "tamil",
-      "family": "Karla Tamil Inclined",
+      "family": "Tamil042",
       "weights": [
-        400,
-        700
+        400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/karlaTamilInclined-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/karlaTamilInclined-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/karlaTamilInclined-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/karlaTamilInclined-Bold.ttf"
+        "regular": "assets/fonts/Tamil042.ttf"
       }
     },
     {
-      "id": "karlaTamilUpright",
-      "name": "Karla Tamil Upright",
+      "id": "tamil046",
+      "name": "Tamil046",
       "language": "tamil",
-      "family": "Karla Tamil Upright",
+      "family": "Tamil046",
       "weights": [
-        400,
-        700
+        400
       ],
       "hasItalic": false,
       "files": {
-        "Regular": "assets/fonts/appfonts/karlaTamilUpright-Regular.ttf",
-        "Bold": "assets/fonts/appfonts/karlaTamilUpright-Bold.ttf",
-        "Italic": "assets/fonts/appfonts/karlaTamilUpright-Regular.ttf",
-        "BoldItalic": "assets/fonts/appfonts/karlaTamilUpright-Bold.ttf"
+        "regular": "assets/fonts/Tamil046.ttf"
+      }
+    },
+    {
+      "id": "tamil058",
+      "name": "Tamil058",
+      "language": "tamil",
+      "family": "Tamil058",
+      "weights": [
+        400
+      ],
+      "hasItalic": false,
+      "files": {
+        "regular": "assets/fonts/Tamil058.ttf"
+      }
+    },
+    {
+      "id": "tamil063",
+      "name": "Tamil063",
+      "language": "tamil",
+      "family": "Tamil063",
+      "weights": [
+        400
+      ],
+      "hasItalic": false,
+      "files": {
+        "regular": "assets/fonts/Tamil063.ttf"
       }
     }
   ],

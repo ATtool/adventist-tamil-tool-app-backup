@@ -395,18 +395,52 @@ export default function SettingsScreen() {
           <MixedText style={[styles.sectionTitle, { color: colors.primary, marginTop: 30, fontSize: typography.h2.fontSize, includeFontPadding: false }]}>FONT & TYPOGRAPHY</MixedText>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, paddingHorizontal: 0 }]}>
             <TouchableOpacity
-              activeOpacity={0.85}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setFontPicker({ language: 'tamil' });
+              }}
+              style={[styles.fontCompactRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+            >
+              <View style={styles.fontCompactHeader}>
+                <Text style={[styles.fontCompactTag, { color: colors.subtext }]}>TAMIL FONT</Text>
+                <View style={styles.fontCompactNameWrap}>
+                  <Text style={[styles.fontCompactName, { color: colors.primary }]} numberOfLines={1}>
+                    {resolvedFonts.masterTamil.name}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.subtext} style={{ marginLeft: 4 }} />
+                </View>
+              </View>
+              <Text
+                style={{
+                  fontFamily: tamilPreviewFace.family,
+                  color: colors.text,
+                  fontSize: 18,
+                  includeFontPadding: false,
+                }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                யேசு கிறிஸ்து உங்களை நேசிக்கிறார்
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
               onPress={() => {
                 if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 setFontPicker({ language: 'english' });
               }}
-              style={[styles.fontPreview, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+              style={[styles.fontCompactRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
             >
-              <View style={styles.fontPreviewHeader}>
-                <Text style={[styles.fontPreviewLabel, { color: colors.subtext }]}>PREVIEW</Text>
-                <Text style={{ color: colors.primary, fontSize: typography.subtext.fontSize, fontWeight: '600' }} numberOfLines={1}>
-                  {resolvedFonts.masterEnglish.name}
-                </Text>
+              <View style={styles.fontCompactHeader}>
+                <Text style={[styles.fontCompactTag, { color: colors.subtext }]}>ENGLISH FONT</Text>
+                <View style={styles.fontCompactNameWrap}>
+                  <Text style={[styles.fontCompactName, { color: colors.primary }]} numberOfLines={1}>
+                    {resolvedFonts.masterEnglish.name}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.subtext} style={{ marginLeft: 4 }} />
+                </View>
               </View>
               <Text
                 style={{
@@ -414,7 +448,7 @@ export default function SettingsScreen() {
                   fontWeight: englishPreviewFace.syntheticBold ? 'bold' : 'normal',
                   fontStyle: englishPreviewFace.syntheticItalic ? 'italic' : 'normal',
                   color: colors.text,
-                  fontSize: 27,
+                  fontSize: 20,
                   includeFontPadding: false,
                 }}
                 numberOfLines={1}
@@ -422,101 +456,46 @@ export default function SettingsScreen() {
               >
                 God Bless You
               </Text>
-              <Text
-                style={{
-                  fontFamily: tamilPreviewFace.family,
-                  color: colors.subtext,
-                  fontSize: 14,
-                  marginTop: 4,
-                  includeFontPadding: false,
+            </TouchableOpacity>
+
+            <View style={styles.fontActionBar}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                style={styles.fontActionBtn}
+                onPress={() => {
+                  if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowFontSettings(true);
                 }}
-                numberOfLines={1}
               >
-                யேசு கிறிஸ்து உங்களை நேசிக்கிறார்
-              </Text>
-            </TouchableOpacity>
+                <Ionicons name="options-outline" size={17} color={colors.primary} />
+                <MixedText style={{ color: colors.text, fontSize: typography.subtext.fontSize, fontWeight: '600', marginLeft: 7, includeFontPadding: false }}>
+                  Customise Sections
+                </MixedText>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.cardRow, { paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border }]}
-              onPress={() => {
-                if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setFontPicker({ language: 'tamil' });
-              }}
-            >
-              <View style={styles.rowLeft}>
-                <View style={[styles.themeIconCircle, { backgroundColor: colors.glow }]}>
-                  <Ionicons name="text" size={20} color={colors.primary} />
-                </View>
-                <View style={{ marginLeft: 14, flex: 1 }}>
-                  <MixedText style={[styles.rowText, { color: colors.text, fontSize: typography.body.fontSize, marginLeft: 0, fontWeight: '600', includeFontPadding: false }]}>Tamil App Font</MixedText>
-                  <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }} numberOfLines={1}>{resolvedFonts.masterTamil.name}</MixedText>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-            </TouchableOpacity>
+              <View style={[styles.fontActionDivider, { backgroundColor: colors.border }]} />
 
-            <TouchableOpacity
-              style={[styles.cardRow, { paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border }]}
-              onPress={() => {
-                if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setFontPicker({ language: 'english' });
-              }}
-            >
-              <View style={styles.rowLeft}>
-                <View style={[styles.themeIconCircle, { backgroundColor: colors.glow }]}>
-                  <Ionicons name="text-outline" size={20} color={colors.primary} />
-                </View>
-                <View style={{ marginLeft: 14, flex: 1 }}>
-                  <MixedText style={[styles.rowText, { color: colors.text, fontSize: typography.body.fontSize, marginLeft: 0, fontWeight: '600', includeFontPadding: false }]}>English App Font</MixedText>
-                  <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }} numberOfLines={1}>{resolvedFonts.masterEnglish.name}</MixedText>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.cardRow, { paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border }]}
-              onPress={() => {
-                if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShowFontSettings(true);
-              }}
-            >
-              <View style={styles.rowLeft}>
-                <View style={[styles.themeIconCircle, { backgroundColor: colors.glow }]}>
-                  <Ionicons name="options-outline" size={20} color={colors.primary} />
-                </View>
-                <View style={{ marginLeft: 14, flex: 1 }}>
-                  <MixedText style={[styles.rowText, { color: colors.text, fontSize: typography.body.fontSize, marginLeft: 0, fontWeight: '600', includeFontPadding: false }]}>Customise Sections</MixedText>
-                  <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }}>Headings, lyrics, Bible verses & more</MixedText>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.cardRow, { paddingHorizontal: 20 }]}
-              onPress={() => {
-                if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                Alert.alert(
-                  'Reset Fonts?',
-                  'Restore the original Tamil003 / Tamil008 / Tinos fonts and default section styles.',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Reset', style: 'destructive', onPress: resetFontSettings },
-                  ]
-                );
-              }}
-            >
-              <View style={styles.rowLeft}>
-                <View style={[styles.themeIconCircle, { backgroundColor: 'rgba(255,59,48,0.12)' }]}>
-                  <Ionicons name="refresh" size={20} color="#FF3B30" />
-                </View>
-                <View style={{ marginLeft: 14 }}>
-                  <MixedText style={[styles.rowText, { color: '#FF3B30', fontSize: typography.body.fontSize, marginLeft: 0, fontWeight: '600', includeFontPadding: false }]}>Reset Fonts</MixedText>
-                  <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }}>Back to the original app fonts</MixedText>
-                </View>
-              </View>
-            </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                style={styles.fontResetBtn}
+                onPress={() => {
+                  if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                  Alert.alert(
+                    'Reset Fonts?',
+                    'Restore the original Tamil003 / Tamil008 / Tinos fonts and default section styles.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Reset', style: 'destructive', onPress: resetFontSettings },
+                    ]
+                  );
+                }}
+              >
+                <Ionicons name="refresh" size={16} color="#FF3B30" />
+                <MixedText style={{ color: '#FF3B30', fontSize: typography.subtext.fontSize, fontWeight: '600', marginLeft: 5, includeFontPadding: false }}>
+                  Reset
+                </MixedText>
+              </TouchableOpacity>
+            </View>
           </View>
 
           <MixedText style={[styles.sectionTitle, { color: colors.primary, marginTop: 30, fontSize: typography.h2.fontSize, includeFontPadding: false }]}>MANAGE STORAGE</MixedText>
@@ -722,9 +701,15 @@ const styles = StyleSheet.create({
   cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15 },
   rowLeft: { flexDirection: 'row', alignItems: 'center' },
   rowText: { marginLeft: 15, fontWeight: '500' },
-  fontPreview: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 16 },
-  fontPreviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  fontPreviewLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+  fontCompactRow: { paddingHorizontal: 16, paddingVertical: 12 },
+  fontCompactHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  fontCompactTag: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  fontCompactNameWrap: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, marginLeft: 10 },
+  fontCompactName: { fontSize: 12, fontWeight: '600' },
+  fontActionBar: { flexDirection: 'row', alignItems: 'center' },
+  fontActionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 12 },
+  fontActionDivider: { width: 1, height: 18 },
+  fontResetBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 18 },
   themeIconCircle: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   themeSegmentContainer: { flexDirection: 'row', borderRadius: 14, padding: 3, borderWidth: 1 },
   themeSegmentBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 11 },

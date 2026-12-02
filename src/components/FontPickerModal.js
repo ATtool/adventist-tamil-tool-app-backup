@@ -86,11 +86,13 @@ export default function FontPickerModal({
         <View style={{ flex: 1 }}>
           <Text
             numberOfLines={1}
+            adjustsFontSizeToFit
             style={[
               styles.sample,
               {
                 color: colors.text,
                 fontFamily: previewsReady ? face.family : undefined,
+                includeFontPadding: false,
               },
             ]}
           >
@@ -154,6 +156,7 @@ export default function FontPickerModal({
 
           <FlatList
             data={filtered}
+            extraData={{ previewsReady, activeId }}
             keyExtractor={(item) => item.id}
             renderItem={renderFont}
             style={{ flex: 1 }}
