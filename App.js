@@ -19,7 +19,7 @@ import { dbPath, ensureDbDirectory } from './src/utils/dbPaths';
 
 SplashScreen.preventAutoHideAsync();
 
-const DB_VERSION = "3.2.0";
+const DB_VERSION = "3.2.2";
 
 const DATABASE_ASSETS = {
   'KJV.db': () => require('./assets/data/KJV.db'),
