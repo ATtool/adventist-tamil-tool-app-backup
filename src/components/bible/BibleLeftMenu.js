@@ -161,7 +161,7 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
         </Animated.View>
 
         {/* Animated Sliding Menu */}
-        <Animated.View style={[styles.panel, { backgroundColor: isDark ? '#0A1929' : '#FCFAF5', borderRightColor: colors.border, transform: [{ translateX: slideAnim }] }]}>
+        <Animated.View style={[styles.panel, { backgroundColor: colors.background, borderRightColor: colors.border, transform: [{ translateX: slideAnim }] }]}>
           
           {activeView === 'main' && (
             <View style={{ flex: 1 }}>

@@ -85,8 +85,6 @@ const ENGLISH_BY_ID = new Map(ENGLISH_FONTS.map((f) => [f.id, f]));
 
 export const getTamilFont = (id) => TAMIL_BY_ID.get(id) || TAMIL_BY_ID.get(DEFAULT_MASTER_TAMIL);
 export const getEnglishFont = (id) => ENGLISH_BY_ID.get(id) || ENGLISH_BY_ID.get(DEFAULT_MASTER_ENGLISH);
-export const getFontById = (language, id) =>
-  language === 'english' ? getEnglishFont(id) : getTamilFont(id);
 export const getFontsForLanguage = (language) =>
   language === 'english' ? ENGLISH_FONTS : TAMIL_FONTS;
 
@@ -246,8 +244,6 @@ export const getFaceKeysForSettings = (settings) => {
 
   return [...keys];
 };
-
-export const getFontDisplayName = (font) => font?.name || 'Default';
 
 /**
  * Font family for <TextInput>s.  Inputs cannot split Tamil/English runs, so

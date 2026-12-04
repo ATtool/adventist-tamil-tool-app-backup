@@ -363,24 +363,3 @@ export async function searchByLetter(letter) {
   const rows = await withDb((db) => db.getAllAsync(query, [upper, upper]));
   return rows || [];
 }
-
-/**
- * Lightweight health check used by the app when a query fails. It reports the
- * real tables/columns so a bad download can be diagnosed instead of silently
- * showing "no results".
- */
-export async function getConcordanceSchemaInfo() {
-  return withDb(async (db) => {
-    const tables = (await db.getAllAsync("SELECT name FROM sqlite_master WHERE type = 'table';")) || [];
-    const counts = {};
-    for (const table of tables) {
-      try {
-        const row = await db.getAllAsync(`SELECT COUNT(*) AS count FROM "${table.name}";`);
-        counts[table.name] = row?.[0]?.count ?? 0;
-      } catch (e) {
-        counts[table.name] = -1;
-      }
-    }
-    return { tables: tables.map((t) => t.name), counts };
-  });
-}

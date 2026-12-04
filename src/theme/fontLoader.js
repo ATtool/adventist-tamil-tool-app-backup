@@ -66,5 +66,3 @@ export const loadAllFontPreviews = async () => {
   });
   return allFamiliesPromise;
 };
-
-export const isFontFaceLoaded = (key) => loaded.has(key);

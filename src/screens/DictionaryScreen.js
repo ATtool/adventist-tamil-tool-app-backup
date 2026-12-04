@@ -2,7 +2,7 @@ import MixedText from '../components/MixedText.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
-  ActivityIndicator, KeyboardAvoidingView, Platform, Dimensions,
+  ActivityIndicator, KeyboardAvoidingView, Platform,
   Alert, ScrollView, Share, Modal, BackHandler
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +19,6 @@ import InAppBrowser from '../components/InAppBrowser';
 import booksData from '../data/books.json';
 import { dbPath, ensureDbDirectory } from '../utils/dbPaths';
 
-const { width } = Dimensions.get('window');
 const HISTORY_FILE = FileSystem.documentDirectory + 'dictionary_history.json';
 
 const ALPHABET = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
