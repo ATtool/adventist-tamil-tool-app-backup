@@ -356,8 +356,17 @@ export default function FontSettingsModal({ visible, onClose }) {
     </>
   );
 
+  const handleRequestClose = () => {
+    if (view === 'category') {
+      setView('main');
+      setActiveCategoryId(null);
+      return;
+    }
+    closeModal();
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={closeModal}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleRequestClose}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <SafeAreaView style={{ flex: 1 }} edges={['top']}>
           {view === 'category' ? renderCategoryEditor() : renderMain()}

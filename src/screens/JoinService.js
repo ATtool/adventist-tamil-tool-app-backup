@@ -1,9 +1,9 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSettings } from '../context/SettingsContext';
 import { CameraView, useCameraPermissions, scanFromURLAsync } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -129,6 +129,21 @@ export default function JoinService() {
       Alert.alert("Error", "Something went wrong reading that image.");
     }
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      const backAction = () => {
+        if (mode !== 'select') {
+          setMode('select');
+          setScanned(false);
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
+      return () => sub.remove();
+    }, [mode])
+  );
 
   // --- BACK BUTTON: GO BACK ONE STEP AT A TIME ---
   const handleHeaderBack = () => {

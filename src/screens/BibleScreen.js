@@ -1,11 +1,11 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Share, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Share, TouchableOpacity, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useNavigation } from '@react-navigation/native'; // Added to allow screen jumping!
+import { useNavigation, useFocusEffect } from '@react-navigation/native'; // Added to allow screen jumping!
 
 import { useSettings } from '../context/SettingsContext';
 import booksData from '../data/books.json';
@@ -60,6 +60,21 @@ export default function BibleScreen() {
   function triggerHaptic(style = Haptics.ImpactFeedbackStyle.Light) {
     if (hapticsEnabled) Haptics.impactAsync(style);
   }
+
+  useFocusEffect(
+    useCallback(() => {
+      const backAction = () => {
+        if (selectedVerses.length > 0) {
+          setSelectedVerses([]);
+          setShowHighlightPalette(false);
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
+      return () => sub.remove();
+    }, [selectedVerses.length])
+  );
 
   function getBookName(id) {
     const book = booksData.find(b => b.id === id);

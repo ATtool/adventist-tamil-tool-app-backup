@@ -17,6 +17,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 
 // Database Functions
 import { getCustomSongs, addCustomSong, updateCustomSong, deleteCustomSong } from '../utils/UserDataDB';
+import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
 
 const { height } = Dimensions.get('window');
 const BRIGHT_YELLOW = '#FFD700';
@@ -125,6 +126,7 @@ export default function CustomSongsScreen() {
   const listAnim = useRef(new Animated.Value(0)).current;
   const settingsSlideAnim = useRef(new Animated.Value(height)).current;
   const settingsFadeAnim = useRef(new Animated.Value(0)).current;
+  const lyricsScrollRef = useRef(null);
 
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => { 
     if (hapticsEnabled) Haptics.impactAsync(style); 
@@ -206,6 +208,21 @@ export default function CustomSongsScreen() {
     }
     return filtered;
   }, [songs, search, showFavoritesOnly, sortOrder, favorites]);
+
+  const activeSongIndex = useMemo(
+    () => (activeSong ? filteredSongs.findIndex(song => song.id === activeSong.id) : -1),
+    [activeSong, filteredSongs]
+  );
+
+  const changeSong = (direction) => {
+    if (activeSongIndex < 0) return;
+    const nextIndex = activeSongIndex + direction;
+    if (nextIndex >= 0 && nextIndex < filteredSongs.length) {
+      triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+      setActiveSong(filteredSongs[nextIndex]);
+      lyricsScrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  };
 
   // Actions
   const handleShare = async (song) => {
@@ -414,7 +431,7 @@ export default function CustomSongsScreen() {
       {/* ------------------------------------------- */}
       {/* SORT MENU MODAL                             */}
       {/* ------------------------------------------- */}
-      <Modal visible={showSortMenu} transparent animationType="fade">
+      <Modal visible={showSortMenu} transparent animationType="fade" onRequestClose={() => setShowSortMenu(false)}>
         <BlurView intensity={60} tint="dark" style={styles.modalBg}>
           <View style={[styles.sortModalCard, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border, borderWidth: 1 }]}>
             <MixedText style={[styles.modalHeaderTitle, { color: colors.text, fontSize: typography.h1.fontSize }]}>Sort Options</MixedText>
@@ -497,7 +514,7 @@ export default function CustomSongsScreen() {
       {/* ------------------------------------------- */}
       {/* 2. LYRICS READING MODAL                     */}
       {/* ------------------------------------------- */}
-      <Modal visible={activeSong !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setActiveSong(null)}>
+      <Modal visible={activeSong !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else setActiveSong(null); }}>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           
@@ -540,7 +557,22 @@ export default function CustomSongsScreen() {
             </View>
 
             <FontRoleProvider role="lyrics">
-            <ScrollView contentContainerStyle={{ padding: 30, paddingBottom: 150 }}>
+              <LyricsGestureArea
+                enabled={activeSong !== null}
+                canGoPrev={activeSongIndex > 0}
+                canGoNext={activeSongIndex >= 0 && activeSongIndex < filteredSongs.length - 1}
+                onPrevious={() => changeSong(-1)}
+                onNext={() => changeSong(1)}
+                isFavorite={!!activeSong && favorites.has(activeSong.id)}
+                onToggleFavorite={() => activeSong && toggleFavorite(activeSong.id)}
+                colors={colors}
+                isDark={isDark}
+                accent={songAccent}
+              >
+                <ScrollView
+                  ref={lyricsScrollRef}
+                  contentContainerStyle={{ padding: 30, paddingBottom: 60 }}
+                >
               {lyricStanzas.map((stanza, idx) => (
                 <View key={idx} style={{ flexDirection: 'row', marginBottom: stanza.number ? 22 : 18 }}>
                   <View style={{ width: 34 }}>
@@ -569,7 +601,8 @@ export default function CustomSongsScreen() {
                   </View>
                 </View>
               ))}
-            </ScrollView>
+                </ScrollView>
+              </LyricsGestureArea>
             </FontRoleProvider>
           </SafeAreaView>
 

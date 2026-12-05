@@ -1,9 +1,9 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Animated, KeyboardAvoidingView, Platform, Dimensions, Alert } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Animated, KeyboardAvoidingView, Platform, Dimensions, Alert, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSettings } from '../context/SettingsContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import * as Haptics from 'expo-haptics';
@@ -97,6 +97,28 @@ export default function CreateService() {
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (hapticsEnabled) Haptics.impactAsync(style);
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      const backAction = () => {
+        if (activeConfigType && pendingBlockTemplate) {
+          closeConfigModal();
+          return true;
+        }
+        if (showAddModal) {
+          closeAddModal();
+          return true;
+        }
+        if (showDatePicker) {
+          setShowDatePicker(false);
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
+      return () => sub.remove();
+    }, [activeConfigType, pendingBlockTemplate, showAddModal, showDatePicker])
+  );
 
   // --- NEW: Handle Editing Existing Service ---
   useEffect(() => {

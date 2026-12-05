@@ -518,7 +518,7 @@ export default function SettingsScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={showStorageModal} animationType="slide" transparent={true}>
+      <Modal visible={showStorageModal} animationType="slide" transparent={true} onRequestClose={() => setShowStorageModal(false)}>
         <View style={{ flex: 1, justifyContent: 'flex-end' }}>
           <BlurView intensity={isDark ? 50 : 80} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFillObject} />
           <View style={[styles.modalSheet, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border }]}>

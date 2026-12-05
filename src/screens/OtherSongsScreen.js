@@ -13,6 +13,7 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'; 
+import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
 
 const GIST_RAW_URL = 'https://gist.githubusercontent.com/ATtool/cf27796976a73404f254b4bc81240f5f/raw/other_songs.json';
 
@@ -177,6 +178,11 @@ export default function OtherSongsScreen() {
       if (selectedSongIndex !== null) { closeReadingScreen(); return true; }
       if (showSortMenu) { setShowSortMenu(false); return true; }
       if (showCategoryModal) { setShowCategoryModal(false); return true; }
+      if (selectedLetter !== 'All') {
+        setIsAlphabetMode(true);
+        setSelectedLetter('All');
+        return true;
+      }
       if (isAlphabetMode) {
         setIsAlphabetMode(false);
         setSelectedLetter('All');
@@ -187,7 +193,7 @@ export default function OtherSongsScreen() {
     };
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => backHandler.remove();
-  }, [isAlphabetMode, selectedSongIndex, showCategoryModal, showSortMenu, showTextSettings]);
+  }, [isAlphabetMode, selectedLetter, selectedSongIndex, showCategoryModal, showSortMenu, showTextSettings]);
 
   useEffect(() => { loadFavorites(); fetchSongsFromGist(); }, []);
   useEffect(() => { if (selectedSongIndex !== null) activateKeepAwakeAsync(); else deactivateKeepAwake(); }, [selectedSongIndex]);
@@ -594,7 +600,7 @@ export default function OtherSongsScreen() {
 
       </SafeAreaView>
 
-      <Modal visible={showSortMenu} transparent animationType="fade">
+      <Modal visible={showSortMenu} transparent animationType="fade" onRequestClose={() => setShowSortMenu(false)}>
         <BlurView intensity={60} tint="dark" style={styles.modalBg}>
           <View style={[styles.sortModalCard, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border, borderWidth: 1 }]}>
             <MixedText style={[styles.modalHeaderTitle, { color: colors.text, fontSize: typography.h1.fontSize }]}>Sort Options</MixedText>
@@ -617,7 +623,7 @@ export default function OtherSongsScreen() {
         </BlurView>
       </Modal>
 
-      <Modal visible={showCategoryModal} transparent animationType="fade">
+      <Modal visible={showCategoryModal} transparent animationType="fade" onRequestClose={() => setShowCategoryModal(false)}>
         <BlurView intensity={60} tint="dark" style={styles.modalBg}>
           <View style={[styles.categoryModalCard, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border, borderWidth: 1 }]}>
             <MixedText style={[styles.modalHeaderTitle, { color: colors.text, fontSize: typography.h1.fontSize }]}>Select Category</MixedText>
@@ -639,7 +645,7 @@ export default function OtherSongsScreen() {
         </BlurView>
       </Modal>
 
-      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeReadingScreen} onDismiss={closeReadingScreen}>
+      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeReadingScreen(); }} onDismiss={closeReadingScreen}>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           <SafeAreaView style={{ flex: 1 }}>
@@ -669,7 +675,23 @@ export default function OtherSongsScreen() {
             </View>
 
             <FontRoleProvider role="lyrics">
-            <ScrollView ref={lyricsScrollRef} contentContainerStyle={{ padding: 30, paddingBottom: 150 }} keyboardDismissMode="on-drag">
+              <LyricsGestureArea
+                enabled={selectedSongIndex !== null}
+                canGoPrev={selectedSongIndex !== null && selectedSongIndex > 0}
+                canGoNext={selectedSongIndex !== null && selectedSongIndex < filteredSongs.length - 1}
+                onPrevious={() => changeSong(-1)}
+                onNext={() => changeSong(1)}
+                isFavorite={!!activeSong && favorites.has(activeSong.id)}
+                onToggleFavorite={() => activeSong && toggleFavorite(activeSong.id)}
+                colors={colors}
+                isDark={isDark}
+                accent={songAccent}
+              >
+                <ScrollView
+                  ref={lyricsScrollRef}
+                  contentContainerStyle={{ padding: 30, paddingBottom: 60 }}
+                  keyboardDismissMode="on-drag"
+                >
               {lyricStanzas.map((stanza, idx) => (
                 <View key={idx} style={{ flexDirection: 'row', marginBottom: stanza.number ? 22 : 18 }}>
                   <View style={{ width: 34 }}>
@@ -698,39 +720,9 @@ export default function OtherSongsScreen() {
                   </View>
                 </View>
               ))}
-            </ScrollView>
+                </ScrollView>
+              </LyricsGestureArea>
             </FontRoleProvider>
-
-            {activeSong && (
-              <View style={styles.floatCenterClear}>
-                <ScalePressable onPress={() => { triggerHaptic(); closeReadingScreen(); }}>
-                  <View style={{ padding: 10, marginRight: 5 }}>
-                    <Ionicons name="chevron-down-circle" size={40} color={songAccent} />
-                  </View>
-                </ScalePressable>
-                <AnimatedHeart isFavorite={favorites.has(activeSong.id)} onPress={() => toggleFavorite(activeSong.id)} inactiveColor={songAccent} activeColor={songAccent} size={40} />
-              </View>
-            )}
-
-            {selectedSongIndex > 0 && (
-              <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={[styles.floatLeft, { backgroundColor: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.7)', borderColor: colors.border }]}>
-                <ScalePressable onPress={() => changeSong(-1)}>
-                  <View style={styles.blurBtnContent}>
-                    <Ionicons name="arrow-back" size={28} color={songAccent} />
-                  </View>
-                </ScalePressable>
-              </BlurView>
-            )}
-
-            {selectedSongIndex < filteredSongs.length - 1 && (
-              <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={[styles.floatRight, { backgroundColor: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.7)', borderColor: colors.border }]}>
-                <ScalePressable onPress={() => changeSong(1)}>
-                  <View style={styles.blurBtnContent}>
-                    <Ionicons name="arrow-forward" size={28} color={songAccent} />
-                  </View>
-                </ScalePressable>
-              </BlurView>
-            )}
           </SafeAreaView>
 
           {settingsModalVisible && (
@@ -803,8 +795,4 @@ const styles = StyleSheet.create({
   settingsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 30 },
   settingLabel: { fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 15 },
   restoreBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 16, borderRadius: 16, marginTop: 40, marginBottom: 20 },
-  floatLeft: { position: 'absolute', bottom: 20, left: 20, borderRadius: 25, overflow: 'hidden', borderWidth: 1 },
-  floatRight: { position: 'absolute', bottom: 20, right: 20, borderRadius: 25, overflow: 'hidden', borderWidth: 1 },
-  floatCenterClear: { position: 'absolute', bottom: 25, left: '20%', right: '20%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  blurBtnContent: { width: 55, height: 55, justifyContent: 'center', alignItems: 'center' }
 });

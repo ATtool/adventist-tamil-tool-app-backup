@@ -1184,7 +1184,7 @@ export default function HomeScreen() {
             </KeyboardAvoidingView>
           )}
 
-          <Modal visible={showCountryPicker} animationType="slide" transparent={true}>
+          <Modal visible={showCountryPicker} animationType="slide" transparent={true} onRequestClose={() => setShowCountryPicker(false)}>
             <View style={styles.modalOverlay}>
               <View style={[styles.countrySheet, { backgroundColor: colors.background, borderColor: colors.border }]}>
                 <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}><MixedText style={{ color: colors.text, fontSize: typography.title.fontSize, fontWeight: 'bold' }}>Select Country</MixedText><TouchableOpacity onPress={() => setShowCountryPicker(false)}><Ionicons name="close-circle" size={28} color={colors.subtext} /></TouchableOpacity></View>

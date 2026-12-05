@@ -150,8 +150,17 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
     );
   }
 
+  function handleBackRequest() {
+    if (activeView !== 'main') {
+      triggerHaptic();
+      setActiveView('main');
+      return;
+    }
+    closeMenu();
+  }
+
   return (
-    <Modal visible={isModalVisible} transparent animationType="none">
+    <Modal visible={isModalVisible} transparent animationType="none" onRequestClose={handleBackRequest}>
       <View style={styles.overlay}>
         {/* Animated Background Overlay */}
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>

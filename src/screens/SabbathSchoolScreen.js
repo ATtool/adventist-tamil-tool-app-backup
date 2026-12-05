@@ -1,10 +1,10 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Animated } from 'react-native';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Modal, Animated, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
 import { useSettings } from '../context/SettingsContext';
@@ -83,6 +83,28 @@ export default function SabbathSchoolScreen() {
     fadeAnim.setValue(0);
     Animated.timing(fadeAnim, { toValue: 1, duration: 350, useNativeDriver: true }).start();
   }, [activeTab, selectedDay, selectedWeek, showIntro]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const backAction = () => {
+        if (showIntro) {
+          setShowIntro(false);
+          return true;
+        }
+        if (activeTab !== 0 && selectedDay) {
+          setSelectedDay(null);
+          return true;
+        }
+        if (activeTab === 2 && selectedWeek) {
+          setSelectedWeek(null);
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
+      return () => sub.remove();
+    }, [showIntro, activeTab, selectedDay, selectedWeek])
+  );
 
   const parseDateStr = (dateStr) => {
     if (!dateStr) return new Date(0);

@@ -1,9 +1,9 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Dimensions, Modal, Alert, Share } from 'react-native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Dimensions, Modal, Alert, Share, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import * as SQLite from 'expo-sqlite';
@@ -144,6 +144,20 @@ export default function ViewService() {
       ]).start(() => setSettingsModalVisible(false));
     }
   }, [showTextSettings]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const backAction = () => {
+        if (showTextSettings) {
+          setShowTextSettings(false);
+          return true;
+        }
+        return false;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
+      return () => sub.remove();
+    }, [showTextSettings])
+  );
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (hapticsEnabled) Haptics.impactAsync(style);

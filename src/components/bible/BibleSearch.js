@@ -218,7 +218,7 @@ export default function BibleSearch({ visible, onClose, onJumpToVerse }) {
   }
 
   return (
-    <Modal visible={isModalVisible} transparent animationType="none">
+    <Modal visible={isModalVisible} transparent animationType="none" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={handleClose} activeOpacity={1}>
@@ -318,7 +318,7 @@ export default function BibleSearch({ visible, onClose, onJumpToVerse }) {
           </SafeAreaView>
         </Animated.View>
 
-        <Modal visible={showCustomPicker} transparent animationType="slide">
+        <Modal visible={showCustomPicker} transparent animationType="slide" onRequestClose={() => setShowCustomPicker(false)}>
           <View style={{ flex: 1, justifyContent: 'flex-end' }}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFillObject} />
             <View style={[styles.bottomSheet, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border }]}>

@@ -8,7 +8,7 @@ import { useSettings } from '../../context/SettingsContext';
 export function CrossRefModal({ visible, colors, isDark, appFontSize, bibleLanguage, crossRefsList, getBookName, onJump, onClose }) {
   const { typography } = useSettings();
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalOverlayBottom}>
         <BlurView intensity={isDark ? 50 : 80} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFillObject} />
         <View style={[styles.bottomSheet, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border }]}>

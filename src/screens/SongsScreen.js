@@ -496,7 +496,7 @@ export default function SongsScreen() {
       </View>
 
       {/* GLOBAL SEARCH MODAL */}
-      <Modal visible={isSearchOpen} animationType="fade" onRequestClose={() => setIsSearchOpen(false)}>
+      <Modal visible={isSearchOpen} animationType="fade" onRequestClose={() => { setIsSearchOpen(false); setSearchQuery(''); }}>
         <View style={[styles.container, { backgroundColor: colors.background, paddingTop: Math.max(insets.top, 20) }]}>
             
             <View style={[styles.globalSearchHeader, { borderBottomColor: colors.border }]}>
@@ -580,7 +580,7 @@ export default function SongsScreen() {
       </Modal>
 
       {/* READING VIEW MODAL (Standalone) */}
-      <Modal visible={activeGlobalSong !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeGlobalReadingModal}>
+      <Modal visible={activeGlobalSong !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeGlobalReadingModal(); }}>
         <View style={[styles.modalContainer, { backgroundColor: colors.background, paddingTop: Math.max(insets.top, 20) }]}>
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           

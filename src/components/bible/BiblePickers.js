@@ -58,6 +58,14 @@ export default function BiblePickers({
     }
   }, [visible]);
 
+  const handleRequestClose = () => {
+    if (pickerStep !== 'book' && onBack) {
+      onBack();
+      return;
+    }
+    if (onClose) onClose();
+  };
+
   const renderBookItem = ({ item }) => (
     <TouchableOpacity style={[styles.bookListItem, { borderBottomColor: colors.border }]} onPress={() => onBookSelect(item.id)}>
       <MixedText numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.text, fontSize: typography.title.fontSize, fontFamily: bibleLanguage === 'english' ? undefined : 'Tamil008', flex: 1, includeFontPadding: false }}>
@@ -68,7 +76,7 @@ export default function BiblePickers({
   );
 
   return (
-    <Modal visible={isModalVisible} transparent animationType="none">
+    <Modal visible={isModalVisible} transparent animationType="none" onRequestClose={handleRequestClose}>
       <View style={styles.modalOverlay}>
         
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>

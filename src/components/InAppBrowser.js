@@ -100,8 +100,17 @@ export default function InAppBrowser({ visible, url, title, onClose }) {
     }
   };
 
+  const handleBackRequest = () => {
+    if (showMenu) {
+      triggerHaptic();
+      setShowMenu(false);
+      return;
+    }
+    handleClose();
+  };
+
   return (
-    <Modal visible={isRendered} transparent animationType="none">
+    <Modal visible={isRendered} transparent animationType="none" onRequestClose={handleBackRequest}>
       <Animated.View style={[styles.overlay, { opacity: backdropAnim }]}>
         
         <Animated.View style={[styles.panel, { transform: [{ translateY: slideAnim }], backgroundColor: colors.background }]}>
