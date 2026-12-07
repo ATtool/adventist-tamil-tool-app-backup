@@ -14,6 +14,7 @@ import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'; 
 import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
+import LyricsNavBar from '../components/song/LyricsNavBar.js';
 
 const GIST_RAW_URL = 'https://gist.githubusercontent.com/ATtool/cf27796976a73404f254b4bc81240f5f/raw/other_songs.json';
 
@@ -69,7 +70,7 @@ const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onTog
             <MixedText style={{ color: colors.primary, fontWeight: '900', fontSize: appFontSize }}>{item.song_number || item.id || '?'}</MixedText>
           </View>
           <View style={styles.titleContainer}>
-            <MixedText style={[styles.songTitle, { color: colors.text, fontFamily: 'Tamil008', fontSize: isThanglish ? typography.title.fontSize : typography.title.fontSize + 2 }]} numberOfLines={1}>{displayTitle || 'Unknown'}</MixedText>
+            <MixedText style={[styles.songTitle, { color: colors.text, fontFamily: 'Tamil008', fontSize: isThanglish ? typography.title.fontSize + 1.3 : typography.title.fontSize + 4.5 }]} numberOfLines={1}>{displayTitle || 'Unknown'}</MixedText>
             {item.category && (
               <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontFamily: 'Tamil003', letterSpacing: 0.5, marginTop: 5, includeFontPadding: false }}>{item.category}</MixedText>
             )}
@@ -134,6 +135,7 @@ export default function OtherSongsScreen() {
   const numericInputRef = useRef(null);
   const textInputRef = useRef(null);
   const lyricsScrollRef = useRef(null);
+  const lyricsGestureRef = useRef(null);
 
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => {
     if (hapticsEnabled) Haptics.impactAsync(style);
@@ -645,7 +647,7 @@ export default function OtherSongsScreen() {
         </BlurView>
       </Modal>
 
-      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeReadingScreen(); }} onDismiss={closeReadingScreen}>
+      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeReadingScreen(); }} onDismiss={closeReadingScreen}>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           <SafeAreaView style={{ flex: 1 }}>
@@ -676,6 +678,7 @@ export default function OtherSongsScreen() {
 
             <FontRoleProvider role="lyrics">
               <LyricsGestureArea
+                ref={lyricsGestureRef}
                 enabled={selectedSongIndex !== null}
                 canGoPrev={selectedSongIndex !== null && selectedSongIndex > 0}
                 canGoNext={selectedSongIndex !== null && selectedSongIndex < filteredSongs.length - 1}
@@ -689,7 +692,7 @@ export default function OtherSongsScreen() {
               >
                 <ScrollView
                   ref={lyricsScrollRef}
-                  contentContainerStyle={{ padding: 30, paddingBottom: 60 }}
+                  contentContainerStyle={{ padding: 30, paddingBottom: 118 }}
                   keyboardDismissMode="on-drag"
                 >
               {lyricStanzas.map((stanza, idx) => (
@@ -723,6 +726,18 @@ export default function OtherSongsScreen() {
                 </ScrollView>
               </LyricsGestureArea>
             </FontRoleProvider>
+
+            <LyricsNavBar
+              canGoPrev={selectedSongIndex !== null && selectedSongIndex > 0}
+              canGoNext={selectedSongIndex !== null && selectedSongIndex < filteredSongs.length - 1}
+              onPrevious={() => lyricsGestureRef.current?.goPrev()}
+              onNext={() => lyricsGestureRef.current?.goNext()}
+              isFavorite={!!activeSong && favorites.has(activeSong.id)}
+              onToggleFavorite={() => activeSong && lyricsGestureRef.current?.toggleFavorite()}
+              colors={colors}
+              isDark={isDark}
+              accent={songAccent}
+            />
           </SafeAreaView>
 
           {settingsModalVisible && (

@@ -562,7 +562,7 @@ export default function SongsScreen() {
                           <MixedText numberOfLines={1} adjustsFontSizeToFit style={{ color: item.sourceColor, fontSize: typography.body.fontSize, fontFamily: 'Tamil008', includeFontPadding: false }}>{item.num}</MixedText>
                         </View>
                         <View style={{ flex: 1, paddingRight: 10 }}>
-                          <MixedText style={[styles.songTitle, { color: colors.text, fontFamily: 'Tamil003', fontSize: typography.title.fontSize, includeFontPadding: false }]} numberOfLines={1}>
+                          <MixedText style={[styles.songTitle, { color: colors.text, fontFamily: 'Tamil003', fontSize: isThanglish ? typography.title.fontSize + 1.3 : typography.title.fontSize + 4.5, includeFontPadding: false }]} numberOfLines={1}>
                             {displayTitle}
                           </MixedText>
                           <MixedText numberOfLines={1} adjustsFontSizeToFit style={{ color: item.sourceColor, fontSize: typography.caption.fontSize, fontFamily: 'Tamil003', includeFontPadding: false, marginTop: 3 }}>

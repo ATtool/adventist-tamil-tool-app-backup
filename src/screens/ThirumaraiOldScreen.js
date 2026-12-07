@@ -16,6 +16,7 @@ import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
+import LyricsNavBar from '../components/song/LyricsNavBar.js';
 
 const { height } = Dimensions.get('window');
 const BRIGHT_YELLOW = '#FFD700';
@@ -71,7 +72,7 @@ const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onTog
               style={[styles.songTitle, { 
                 color: colors.text, 
                 fontFamily: 'Tamil003',
-                fontSize: isThanglish ? typography.title.fontSize : typography.title.fontSize + 2,
+                fontSize: isThanglish ? typography.title.fontSize + 1.3 : typography.title.fontSize + 4.5,
                 includeFontPadding: false
               }]} 
               numberOfLines={1}
@@ -141,6 +142,7 @@ export default function ThirumaraiOldScreen() {
   const numericInputRef = useRef(null);
   const textInputRef = useRef(null);
   const lyricsScrollRef = useRef(null);
+  const lyricsGestureRef = useRef(null);
 
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => { 
     if (hapticsEnabled) Haptics.impactAsync(style); 
@@ -606,7 +608,7 @@ export default function ThirumaraiOldScreen() {
         </BlurView>
       </Modal>
 
-      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeReadingScreen(); }} onDismiss={closeReadingScreen}>
+      <Modal visible={selectedSongIndex !== null} animationType="slide" presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (showTextSettings) setShowTextSettings(false); else closeReadingScreen(); }} onDismiss={closeReadingScreen}>
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           <SafeAreaView style={{ flex: 1 }}>
@@ -657,6 +659,7 @@ export default function ThirumaraiOldScreen() {
 
             <FontRoleProvider role="lyrics">
               <LyricsGestureArea
+                ref={lyricsGestureRef}
                 enabled={selectedSongIndex !== null}
                 canGoPrev={selectedSongIndex !== null && selectedSongIndex > 0}
                 canGoNext={selectedSongIndex !== null && selectedSongIndex < filteredSongs.length - 1}
@@ -670,7 +673,7 @@ export default function ThirumaraiOldScreen() {
               >
                 <ScrollView
                   ref={lyricsScrollRef}
-                  contentContainerStyle={{ padding: 30, paddingBottom: 60 }}
+                  contentContainerStyle={{ padding: 30, paddingBottom: 118 }}
                   keyboardDismissMode="on-drag"
                 >
               {lyricStanzas.map((stanza, idx) => (
@@ -718,6 +721,18 @@ export default function ThirumaraiOldScreen() {
                 </ScrollView>
               </LyricsGestureArea>
             </FontRoleProvider>
+
+            <LyricsNavBar
+              canGoPrev={selectedSongIndex !== null && selectedSongIndex > 0}
+              canGoNext={selectedSongIndex !== null && selectedSongIndex < filteredSongs.length - 1}
+              onPrevious={() => lyricsGestureRef.current?.goPrev()}
+              onNext={() => lyricsGestureRef.current?.goNext()}
+              isFavorite={!!activeSong && favorites.has(activeSong.id)}
+              onToggleFavorite={() => activeSong && lyricsGestureRef.current?.toggleFavorite()}
+              colors={colors}
+              isDark={isDark}
+              accent={songAccent}
+            />
           </SafeAreaView>
 
           {settingsModalVisible && (

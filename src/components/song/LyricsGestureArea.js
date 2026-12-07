@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, forwardRef, useImperativeHandle } from 'react';
 import {
   View,
   Animated,
@@ -26,7 +26,7 @@ const DOUBLE_TAP_DELAY = 320;
 const SPRING_BACK = { friction: 9, tension: 120, useNativeDriver: true };
 const ENTER_SPRING = { friction: 10, tension: 140, useNativeDriver: true };
 
-function LyricsGestureArea({
+const LyricsGestureArea = forwardRef(function LyricsGestureArea({
   children,
   enabled = true,
   canGoPrev = false,
@@ -39,7 +39,7 @@ function LyricsGestureArea({
   isDark = false,
   accent,
   style,
-}) {
+}, ref) {
   const panX = useRef(new Animated.Value(0)).current;
   const transitionOpacity = useRef(new Animated.Value(1)).current;
   const hintGate = useRef(new Animated.Value(1)).current;
@@ -259,6 +259,50 @@ function LyricsGestureArea({
       }),
     ]).start();
   }, [burst, isFavorite, onToggleFavorite, toastOpacity]);
+
+  // Button taps swap the song immediately (so they feel instant) and then
+  // play a light slide-in on the fresh lyrics card.
+  const quickNavigate = useCallback(
+    (direction) => {
+      if (!enabledRef.current || busyRef.current) return;
+      if (direction > 0 ? !canGoNext : !canGoPrev) return;
+
+      busyRef.current = true;
+      // Hide the old page first so the swap never flashes, then let the new
+      // song slide in.
+      panX.setValue(direction > 0 ? 46 : -46);
+      transitionOpacity.setValue(0);
+      if (direction > 0) onNext?.();
+      else onPrevious?.();
+
+      requestAnimationFrame(() => {
+        Animated.parallel([
+          Animated.spring(panX, { toValue: 0, ...ENTER_SPRING }),
+          Animated.timing(transitionOpacity, {
+            toValue: 1,
+            duration: 170,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          busyRef.current = false;
+        });
+      });
+    },
+    [canGoNext, canGoPrev, onNext, onPrevious, panX, transitionOpacity]
+  );
+
+  // Let the on-screen buttons reuse the favourite burst / toast animation
+  // and the quick slide transition used by swipes.
+  useImperativeHandle(
+    ref,
+    () => ({
+      goPrev: () => quickNavigate(-1),
+      goNext: () => quickNavigate(1),
+      toggleFavorite: () => handleFavorite(),
+    }),
+    [quickNavigate, handleFavorite]
+  );
 
   const handleTouchStart = useCallback(
     (event) => {
@@ -547,7 +591,7 @@ function LyricsGestureArea({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -591,7 +635,7 @@ const styles = StyleSheet.create({
   },
   toast: {
     position: 'absolute',
-    bottom: 24,
+    bottom: 72,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
