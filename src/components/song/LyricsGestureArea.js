@@ -23,9 +23,6 @@ const SWIPE_DISTANCE = Math.min(84, SCREEN_WIDTH * 0.17);
 const SWIPE_VELOCITY = 0.35; // pixels per millisecond
 const DOUBLE_TAP_DELAY = 320;
 
-const SPRING_BACK = { friction: 9, tension: 120, useNativeDriver: true };
-const ENTER_SPRING = { friction: 10, tension: 140, useNativeDriver: true };
-
 const LyricsGestureArea = forwardRef(function LyricsGestureArea({
   children,
   enabled = true,
@@ -155,7 +152,16 @@ const LyricsGestureArea = forwardRef(function LyricsGestureArea({
   });
 
   const springBack = useCallback(() => {
-    Animated.spring(panX, { toValue: 0, ...SPRING_BACK }).start();
+    // Timing instead of a spring: the old spring overshot and kept wobbling
+    // for over a second, which read as the whole card shaking. This settles
+    // cleanly and quickly.
+    panX.stopAnimation();
+    Animated.timing(panX, {
+      toValue: 0,
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
   }, [panX]);
 
   const completeSwipe = useCallback(
@@ -199,7 +205,12 @@ const LyricsGestureArea = forwardRef(function LyricsGestureArea({
         // Let React commit the new song before sliding the fresh sheet in.
         requestAnimationFrame(() => {
           panX.setValue(direction > 0 ? SCREEN_WIDTH * 0.3 : -SCREEN_WIDTH * 0.3);
-          Animated.spring(panX, { toValue: 0, ...ENTER_SPRING }).start();
+          Animated.timing(panX, {
+            toValue: 0,
+            duration: 200,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }).start();
           Animated.timing(transitionOpacity, {
             toValue: 1,
             duration: 200,
@@ -260,34 +271,24 @@ const LyricsGestureArea = forwardRef(function LyricsGestureArea({
     ]).start();
   }, [burst, isFavorite, onToggleFavorite, toastOpacity]);
 
-  // Button taps swap the song immediately (so they feel instant) and then
-  // play a light slide-in on the fresh lyrics card.
+  // Button taps swap the song instantly. Transforming the whole lyrics sheet
+  // while its text is re-laid out made the card visibly shake on device, so the
+  // button path is animation-free: reset any in-flight motion to neutral, swap
+  // the song, and let the fresh lyrics appear already settled.
   const quickNavigate = useCallback(
     (direction) => {
+      // Ignore taps while a swipe transition is still running so the same
+      // gesture can never advance two songs at once.
       if (!enabledRef.current || busyRef.current) return;
       if (direction > 0 ? !canGoNext : !canGoPrev) return;
 
-      busyRef.current = true;
-      // Hide the old page first so the swap never flashes, then let the new
-      // song slide in.
-      panX.setValue(direction > 0 ? 46 : -46);
-      transitionOpacity.setValue(0);
+      panX.stopAnimation();
+      panX.setValue(0);
+      transitionOpacity.stopAnimation();
+      transitionOpacity.setValue(1);
+
       if (direction > 0) onNext?.();
       else onPrevious?.();
-
-      requestAnimationFrame(() => {
-        Animated.parallel([
-          Animated.spring(panX, { toValue: 0, ...ENTER_SPRING }),
-          Animated.timing(transitionOpacity, {
-            toValue: 1,
-            duration: 170,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]).start(() => {
-          busyRef.current = false;
-        });
-      });
     },
     [canGoNext, canGoPrev, onNext, onPrevious, panX, transitionOpacity]
   );
