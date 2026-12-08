@@ -1,5 +1,5 @@
 import MixedText from '../MixedText.js';
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { TouchableOpacity, StyleSheet, Platform, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSettings } from '../../context/SettingsContext';

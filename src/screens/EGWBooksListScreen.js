@@ -2,11 +2,8 @@ import MixedText from '../components/MixedText.js';
 // FILE: src/screens/EGWBooksListScreen.js
 // REPLACE THE ENTIRE FILE WITH THIS CODE
 
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator,
-  Alert, Platform, Animated, Easing, RefreshControl
-} from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Platform, Animated, Easing, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -518,8 +515,6 @@ const styles = StyleSheet.create({
     borderRadius: 14, borderWidth: 1,
     elevation: 3, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }
   },
-  backButton: { flexDirection: 'row', alignItems: 'center', padding: 4 },
-  backText: { fontSize: 16, marginLeft: 4, fontWeight: 'bold' },
   linkWrap: { flex: 1, marginHorizontal: 8 },
   headerLink: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
   headerLinkUnderline: { fontWeight: 'bold', textDecorationLine: 'underline' },

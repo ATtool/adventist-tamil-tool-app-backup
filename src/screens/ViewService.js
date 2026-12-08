@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Dimensions, Modal, Alert, Share, BackHandler } from 'react-native';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Dimensions, Modal, Alert, Share, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -8,7 +8,6 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import * as SQLite from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
-import * as Sharing from 'expo-sharing';
 import Slider from '@react-native-community/slider';
 import QRCode from 'react-native-qrcode-svg';
 import ViewShot from 'react-native-view-shot';
@@ -112,7 +111,7 @@ export default function ViewService() {
   const route = useRoute();
   const { service } = route.params; 
   
-  const { colors, isDark, appFontSize, hapticsEnabled, typography, lyricsSize, setLyricsSize, lyricsSpacing, setLyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings } = useSettings();
+  const { colors, isDark, hapticsEnabled, typography, lyricsSize, setLyricsSize, lyricsSpacing, setLyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings } = useSettings();
   const styles = createStyles(typography);
 
   const [expandedId, setExpandedId] = useState(null);

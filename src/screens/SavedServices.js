@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Alert, Modal, ActivityIndicator, Share } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, TouchableOpacity, FlatList, Alert, Modal, ActivityIndicator, Share } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';

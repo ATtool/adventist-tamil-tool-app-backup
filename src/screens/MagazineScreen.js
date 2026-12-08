@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SectionList, ActivityIndicator, Alert, Image, Animated, Linking, Platform, LogBox, LayoutAnimation, UIManager, RefreshControl } from 'react-native';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { View, StyleSheet, TouchableOpacity, SectionList, ActivityIndicator, Alert, Image, Animated, Linking, Platform, LayoutAnimation, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -47,7 +47,7 @@ const ScalePressable = ({ children, onPress, style, scaleTo = 0.90, disabled = f
 };
 
 export default function MagazineScreen() {
-  const { colors, appFontSize, isDark, typography } = useSettings();
+  const { colors, isDark, typography } = useSettings();
   const navigation = useNavigation();
 
   const [magazines, setMagazines] = useState([]);

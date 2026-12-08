@@ -1,6 +1,6 @@
 import MixedText from '../MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions, TextInput, FlatList, ActivityIndicator, Keyboard, ScrollView, Alert } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions, TextInput, FlatList, ActivityIndicator, Keyboard, ScrollView, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,7 @@ import { getSafeDb, getTableNameSync } from '../../utils/DatabaseManager';
 const { width } = Dimensions.get('window');
 
 export default function BibleSearch({ visible, onClose, onJumpToVerse }) {
-  const { colors, isDark, appFontSize, hapticsEnabled, bibleLanguage, activeEnglishVersion, typography, resolvedFonts } = useSettings();
+  const { colors, isDark, hapticsEnabled, bibleLanguage, activeEnglishVersion, typography, resolvedFonts } = useSettings();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -357,7 +357,6 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, flexDirection: 'row' },
   panel: { width: '100%', height: '100%', position: 'absolute', right: 0 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 15, borderBottomWidth: 1 },
-  iconBtn: { padding: 5 },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 15, marginHorizontal: 10, height: 45 },
   searchBtn: { height: 45, width: 45, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
   filterContainer: { paddingVertical: 12, borderBottomWidth: 1 },

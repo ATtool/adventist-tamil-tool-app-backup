@@ -1,5 +1,5 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, Easing, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Modal, Image, ScrollView, Linking, Share, AppState } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +10,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSettings } from '../context/SettingsContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import * as Haptics from 'expo-haptics';
-import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
 import InAppBrowser from '../components/InAppBrowser';
@@ -73,8 +72,8 @@ export default function HomeScreen() {
   const [showStorePopup, setShowStorePopup] = useState(false);
   const [selectedUpdate, setSelectedUpdate] = useState(null);
   
-  const [lastSeenUpdateId, setLastSeenUpdateId] = useState(null);
-  const [dismissedForcedVersion, setDismissedForcedVersion] = useState(null);
+  const [, setLastSeenUpdateId] = useState(null);
+  const [, setDismissedForcedVersion] = useState(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
@@ -478,10 +477,6 @@ export default function HomeScreen() {
       console.warn("Share App Error:", error);
     }
   };
-
-  const latestUpdateId = updates.length > 0 ? String(updates[0].id) : null;
-  const safeLastSeenId = lastSeenUpdateId ? String(lastSeenUpdateId) : null;
-  const hasNewUpdates = latestUpdateId && latestUpdateId !== safeLastSeenId;
 
   const setGreetingTime = () => {
     const hour = new Date().getHours();
@@ -1209,7 +1204,6 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 15 },
   greeting: { fontWeight: '600', marginBottom: 2 },
   title: { fontWeight: '900', letterSpacing: 0.5 },
-  redDot: { position: 'absolute', top: 0, right: -2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FF3B30', borderWidth: 2, borderColor: '#05070A' },
   scrollContent: { padding: 15, paddingBottom: 120 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   card: { width: (width - 45) / 2, paddingVertical: 18, paddingHorizontal: 6, borderRadius: 24, borderWidth: 1, marginBottom: 15, alignItems: 'center' },
@@ -1252,18 +1246,12 @@ const styles = StyleSheet.create({
   meetingSheet: { width: '100%', borderTopLeftRadius: 30, borderTopRightRadius: 30, borderWidth: 1, paddingBottom: 30 },
   meetingOption: { flexDirection: 'row', alignItems: 'center', padding: 20, borderBottomWidth: 1 },
 
-  disclaimerBox: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 16, alignItems: 'flex-start' },
 
   sabbathPrimaryCard: { borderRadius: 20, borderWidth: 1.5, marginBottom: 14, overflow: 'hidden', elevation: 6, shadowColor: '#30D158', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
   sabbathPrimaryGradient: { padding: 18 },
   sabbathPrimaryTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  recommendedPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFD700', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  recommendedPillText: { color: '#0F3D24', fontSize: 10, fontWeight: 'bold', marginLeft: 4 },
   sabbathPrimaryTitle: { color: '#FFFFFF', fontWeight: 'bold', includeFontPadding: false },
   sabbathPrimaryTamil: { color: 'rgba(255,255,255,0.85)', fontFamily: 'Tamil003', fontWeight: 'normal', marginTop: 2, includeFontPadding: false },
-  sabbathPrimaryDesc: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontFamily: 'Tamil003', fontWeight: 'normal', lineHeight: 20, marginTop: 10 },
-  sabbathPrimaryFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)' },
-  sabbathPrimaryFooterText: { color: '#FFFFFF', fontSize: 14, fontWeight: 'bold', marginRight: 8 },
   sectionTitle: { fontWeight: 'bold', letterSpacing: 1 },
 
   sabbathSmallCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 12 }

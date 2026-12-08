@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, LayoutAnimation, UIManager } from 'react-native';
+import { useRef, useEffect, useState } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Animated, Platform, LayoutAnimation } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useSettings } from '../context/SettingsContext';
@@ -83,7 +83,7 @@ const ScalePressable = ({ children, onPress, style, scaleTo = 0.95, disabled = f
 };
 
 export default function AboutScreen({ navigation }) {
-  const { colors, appFontSize, typography } = useSettings();
+  const { colors, typography } = useSettings();
   
   // States
   const [lang, setLang] = useState('en');

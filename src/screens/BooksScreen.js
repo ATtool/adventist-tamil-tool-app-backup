@@ -1,10 +1,10 @@
 import MixedText from '../components/MixedText.js';
-import React, { useRef, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, Animated } from 'react-native';
+import { useRef, useCallback } from 'react';
+import { View, TouchableOpacity, StyleSheet, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons'; 
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSettings } from '../context/SettingsContext';
 
 export default function BooksScreen({ navigation }) {

@@ -1,12 +1,11 @@
 import MixedText from '../components/MixedText.js';
-import React, { useRef, useEffect } from 'react';
-import { View, Text, Platform, TouchableOpacity, Animated, useWindowDimensions, StatusBar } from 'react-native';
+import { useRef, useEffect } from 'react';
+import { View, Platform, TouchableOpacity, Animated, useWindowDimensions, StatusBar } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack'; 
 import { NavigationContainer, createNavigationContainerRef, DefaultTheme } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings } from '../context/SettingsContext';
 
 // --- MAIN TABS ---

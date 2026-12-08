@@ -1,5 +1,4 @@
 import MixedText from '../MixedText.js';
-import React from 'react';
 import { View, StyleSheet, Modal, TouchableOpacity, FlatList } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';

@@ -1,5 +1,5 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   View, StyleSheet, TouchableOpacity, Alert, Dimensions, ScrollView, 
   ActivityIndicator, Image, Modal, Share

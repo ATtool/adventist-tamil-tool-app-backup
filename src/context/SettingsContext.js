@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useMemo, useRef } from 'react';
+import { createContext, useState, useContext, useEffect, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   FONT_CATEGORIES,

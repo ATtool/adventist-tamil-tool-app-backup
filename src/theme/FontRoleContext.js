@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import { createContext, useContext } from 'react';
 
 /**
  * Lets a screen say "everything inside this subtree is song lyrics" (or Bible

@@ -1,10 +1,10 @@
 import MixedText from '../components/MixedText.js';
 import { getZionDb, getThiruDb } from '../utils/SongDb';
-import React, { useRef, useCallback, useState, useMemo, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Modal, TextInput, FlatList, Keyboard, Share, Dimensions } from 'react-native';
+import { useRef, useCallback, useState, useMemo, useEffect } from 'react';
+import { View, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Modal, TextInput, FlatList, Keyboard, Share, Dimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
@@ -44,7 +44,7 @@ export default function SongsScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets(); 
   // ADDED typography to our settings import
-  const { colors, isDark, appFontSize, hapticsEnabled, titleSize, setTitleSize, titleSpacing, setTitleSpacing, lyricsSize, setLyricsSize, lyricsSpacing, setLyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings, typography, resolvedFonts } = useSettings();
+  const { colors, isDark, hapticsEnabled, titleSize, setTitleSize, titleSpacing, lyricsSize, setLyricsSize, lyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings, typography, resolvedFonts } = useSettings();
 
   const songAccent = isDark ? BRIGHT_YELLOW : colors.accent;
   const refrainColor = isDark ? NEON_BLUE : colors.primary;

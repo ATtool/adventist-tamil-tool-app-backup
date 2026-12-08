@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Animated, KeyboardAvoidingView, Platform, Dimensions, Alert, BackHandler } from 'react-native';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { View, StyleSheet, TextInput, TouchableOpacity, ScrollView, Animated, KeyboardAvoidingView, Platform, Dimensions, Alert, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -60,7 +60,7 @@ const SONGBOOKS = [
 export default function CreateService() {
   const navigation = useNavigation();
   const route = useRoute();
-  const { colors, isDark, appFontSize, hapticsEnabled, typography, resolvedFonts } = useSettings();
+  const { colors, isDark, hapticsEnabled, typography, resolvedFonts } = useSettings();
   const styles = createStyles(typography);
 
   const [serviceId, setServiceId] = useState(null); // Used for editing an existing service

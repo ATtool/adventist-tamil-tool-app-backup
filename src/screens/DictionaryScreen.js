@@ -1,10 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet,
-  ActivityIndicator, KeyboardAvoidingView, Platform,
-  Alert, ScrollView, Share, Modal, BackHandler
-} from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
+import { View, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, ScrollView, Share, Modal, BackHandler } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -13,7 +9,7 @@ import * as Speech from 'expo-speech';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSettings } from '../context/SettingsContext';
 import { getInputFontFamily } from '../theme/fontUtils';
-import { getSafeDb, querySync, getTableNameSync } from '../utils/DatabaseManager';
+import { querySync, getTableNameSync } from '../utils/DatabaseManager';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import InAppBrowser from '../components/InAppBrowser';
 import booksData from '../data/books.json';
@@ -1124,8 +1120,6 @@ const styles = StyleSheet.create({
   emptyIconWrap: { width: 76, height: 76, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
   emptyIconGrad: { width: 88, height: 88, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
   readToolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  readBackBtn: { flexDirection: 'row', alignItems: 'center' },
-  readBackText: { fontWeight: '600', marginLeft: 2 },
   readToolGroup: { flexDirection: 'row', alignItems: 'center' },
   toolPill: { width: 38, height: 38, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginLeft: 6 },
   wordHeadBlock: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },

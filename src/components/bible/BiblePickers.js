@@ -1,6 +1,6 @@
 import MixedText from '../MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, FlatList, ScrollView, Animated, Dimensions } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, TouchableOpacity, StyleSheet, Modal, FlatList, ScrollView, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import booksData from '../../data/books.json'; 

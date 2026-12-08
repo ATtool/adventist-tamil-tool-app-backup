@@ -1,6 +1,6 @@
 import MixedText from '../MixedText.js';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions, ScrollView, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import Slider from '@react-native-community/slider';
@@ -24,7 +24,7 @@ const VERSIONS = [
 ];
 
 export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataChange }) {
-  const { colors, isDark, appFontSize, hapticsEnabled, bibleLanguage, setBibleLanguage, activeEnglishVersion, setActiveEnglishVersion, bibleFontSize, setBibleFontSize, bibleLineHeight, setBibleLineHeight, bibleLetterSpacing, setBibleLetterSpacing, restoreDefaultTextSettings, typography } = useSettings();
+  const { colors, isDark, hapticsEnabled, bibleLanguage, setBibleLanguage, activeEnglishVersion, setActiveEnglishVersion, bibleFontSize, setBibleFontSize, bibleLineHeight, setBibleLineHeight, bibleLetterSpacing, setBibleLetterSpacing, restoreDefaultTextSettings, typography } = useSettings();
 
   const [isModalVisible, setIsModalVisible] = useState(false); // Added for smooth exit animation
   const [activeView, setActiveView] = useState('main'); 

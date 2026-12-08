@@ -1,5 +1,5 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, FlatList, Modal, ScrollView,
   TextInput, ActivityIndicator, Alert, Platform, Animated,
@@ -133,7 +133,7 @@ const VerseRow = memo(function VerseRow({
 
 export default function ConcordanceScreen({ navigation, route }) {
   const {
-    colors, isDark, appFontSize, typography, bibleLanguage,
+    colors, isDark, typography,
     bibleFontSize: globalBibleFontSize,
     bibleLineHeight: globalBibleLineHeight,
     bibleLetterSpacing: globalBibleLetterSpacing,

@@ -1,6 +1,6 @@
 import MixedText from './MixedText.js';
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, Easing, Dimensions, ActivityIndicator, Linking, Share, Platform } from 'react-native';
+import { useState, useEffect, useRef } from 'react';
+import { View, StyleSheet, TouchableOpacity, Modal, Animated, Easing, Dimensions, ActivityIndicator, Linking, Share, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,11 +10,11 @@ import { useSettings } from '../context/SettingsContext';
 const { height } = Dimensions.get('window');
 
 export default function InAppBrowser({ visible, url, title, onClose }) {
-  const { colors, isDark, appFontSize, hapticsEnabled, typography } = useSettings();
+  const { colors, isDark, hapticsEnabled, typography } = useSettings();
   const webviewRef = useRef(null);
 
   const [currentUrl, setCurrentUrl] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [, setIsLoading] = useState(true);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [showMenu, setShowMenu] = useState(false);

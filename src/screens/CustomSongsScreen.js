@@ -1,10 +1,9 @@
 import MixedText from '../components/MixedText.js';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Keyboard, Share, Animated, BackHandler, Dimensions, Platform, KeyboardAvoidingView, Alert } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Keyboard, Share, Animated, Dimensions, Platform, KeyboardAvoidingView, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
-import * as SQLite from 'expo-sqlite';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
@@ -19,42 +18,12 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { getCustomSongs, addCustomSong, updateCustomSong, deleteCustomSong } from '../utils/UserDataDB';
 import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
 import LyricsNavBar from '../components/song/LyricsNavBar.js';
+import { ScalePressable, AnimatedHeart } from '../components/song/SongAnimations.js';
 
 const { height } = Dimensions.get('window');
 const BRIGHT_YELLOW = '#FFD700';
 const NEWLINE = String.fromCharCode(10);
 const NEON_BLUE = '#00F0FF';
-
-const ScalePressable = ({ children, onPress, style, scaleTo = 0.90 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const handlePressIn = () => Animated.spring(scale, { toValue: scaleTo, useNativeDriver: true, friction: 5 }).start();
-  const handlePressOut = () => Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 5 }).start();
-  return (
-    <Animated.View style={[{ transform: [{ scale }] }, style]}>
-      <TouchableOpacity onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress} activeOpacity={0.8} delayPressIn={50}>
-        {children}
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
-
-const AnimatedHeart = ({ isFavorite, onPress, inactiveColor, activeColor, size = 26 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const handlePress = () => {
-    onPress();
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 1.4, duration: 150, useNativeDriver: true }),
-      Animated.spring(scale, { toValue: 1, friction: 4, useNativeDriver: true })
-    ]).start();
-  };
-  return (
-    <TouchableOpacity onPress={handlePress} style={{ padding: 6 }}>
-      <Animated.View style={{ transform: [{ scale }] }}>
-        <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={size} color={isFavorite ? activeColor : inactiveColor} />
-      </Animated.View>
-    </TouchableOpacity>
-  );
-};
 
 // FULLY FIXED: Added typography and isThanglish to props, and added +2 size logic
 const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onToggleFavorite, colors, isDark, appFontSize, typography, isThanglish }) => {
@@ -89,13 +58,12 @@ const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onTog
 
 export default function CustomSongsScreen() {
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const route = useRoute(); // Catching the route info
   
   // Catching the Thanglish toggle state passed from the main SongsScreen
   const isThanglish = route.params?.isThanglish || false;
 
-  const { colors, isDark, appFontSize, hapticsEnabled, titleSize, setTitleSize, titleSpacing, setTitleSpacing, lyricsSize, setLyricsSize, lyricsSpacing, setLyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings, typography, resolvedFonts } = useSettings();
+  const { colors, isDark, appFontSize, hapticsEnabled, titleSize, setTitleSize, titleSpacing, lyricsSize, setLyricsSize, lyricsSpacing, setLyricsSpacing, lyricsLineHeight, setLyricsLineHeight, restoreDefaultTextSettings, typography, resolvedFonts } = useSettings();
   
   const songAccent = isDark ? BRIGHT_YELLOW : colors.accent;
   const refrainColor = isDark ? NEON_BLUE : colors.primary;

@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
-import React, { useState, useEffect } from 'react';
-import { View, Text, Switch, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, ActivityIndicator, LayoutAnimation, UIManager, Platform } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, Switch, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, LayoutAnimation } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSettings } from '../context/SettingsContext';
 import { resolveFace } from '../theme/fontUtils';
 import FontSettingsModal from '../components/FontSettingsModal';
@@ -41,7 +40,7 @@ export default function SettingsScreen() {
   const navigation = useNavigation();
   // Added typography and restoreDefaultTextSettings here!
   const {
-    colors, isDark, setTheme, toggleTheme, appFontSize, setAppFontSize,
+    colors, isDark, setTheme, appFontSize, setAppFontSize,
     hapticsEnabled, setHapticsEnabled, activeEnglishVersion, setActiveEnglishVersion,
     typography, restoreDefaultTextSettings,
     fontSettings, resolvedFonts, setMasterFont, resetFontSettings,
