@@ -28,6 +28,15 @@
           "backgroundColor": "#05070A"
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ],
       "expo-sqlite",
       "expo-asset",
       "expo-font",
