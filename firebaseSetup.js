@@ -20,7 +20,7 @@ export const WEB_CLIENT_ID = "123740727661-dv9ldich8re8r03e7fabndu0rj3uq7bu.apps
 export const ADMIN_EMAILS = [
   "kedwikmaji777@gmail.com",
   "pastorkedwik@gmail.com",
-  "balasundhari0206@gmail.com",
+  "adventisttamiltool@gmail.com",
 ];
 
 export const isAdminEmail = (email) => {

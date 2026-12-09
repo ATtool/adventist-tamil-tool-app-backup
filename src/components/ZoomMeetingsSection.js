@@ -213,7 +213,7 @@ function MeetingCard({
         },
       ]}
     >
-      {/* Top Status & Date Row */}
+      {/* Top Status Row */}
       <View style={styles.cardTopRow}>
         <View style={styles.badgeRow}>
           {isLive ? (
@@ -228,7 +228,32 @@ function MeetingCard({
             </View>
           )}
         </View>
-        <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize }}>
+      </View>
+
+      {/* Big Highlighted Meeting Date & Time Banner */}
+      <View
+        style={[
+          styles.dateHighlightBox,
+          {
+            backgroundColor: isDark ? 'rgba(255, 215, 0, 0.14)' : 'rgba(0, 119, 230, 0.10)',
+            borderColor: isDark ? 'rgba(255, 215, 0, 0.45)' : 'rgba(0, 119, 230, 0.35)',
+          },
+        ]}
+      >
+        <Ionicons
+          name="calendar"
+          size={19}
+          color={isDark ? '#FFD700' : colors.primary}
+          style={{ marginRight: 8 }}
+        />
+        <MixedText
+          style={{
+            color: isDark ? '#FFD700' : colors.primary,
+            fontSize: typography.title.fontSize + 1,
+            fontWeight: 'bold',
+            flex: 1,
+          }}
+        >
           {formatMeetingStartTime(meeting.startTime)}
         </MixedText>
       </View>
@@ -302,11 +327,11 @@ function MeetingCard({
         >
           {!!meeting.zoomId && (
             <View style={styles.credRow}>
-              <View style={{ flex: 1 }}>
-                <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize, fontWeight: '600' }}>
                   Zoom ID
                 </MixedText>
-                <MixedText style={{ color: colors.text, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>
+                <MixedText style={{ color: colors.text, fontSize: typography.title.fontSize + 3, fontWeight: 'bold', letterSpacing: 0.6, marginTop: 2 }}>
                   {meeting.zoomId}
                 </MixedText>
               </View>
@@ -330,14 +355,14 @@ function MeetingCard({
             <View
               style={[
                 styles.credRow,
-                !!meeting.zoomId && { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+                !!meeting.zoomId && { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
               ]}
             >
-              <View style={{ flex: 1 }}>
-                <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize, fontWeight: '600' }}>
                   Passcode
                 </MixedText>
-                <MixedText style={{ color: colors.text, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>
+                <MixedText style={{ color: colors.text, fontSize: typography.title.fontSize + 3, fontWeight: 'bold', letterSpacing: 0.6, marginTop: 2 }}>
                   {meeting.passcode}
                 </MixedText>
               </View>
@@ -543,7 +568,7 @@ export default function ZoomMeetingsSection() {
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Ionicons name="videocam-outline" size={20} color={colors.primary} style={{ marginRight: 8 }} />
           <MixedText style={{ color: colors.text, fontSize: typography.title.fontSize, fontWeight: 'bold' }}>
-            Ministry Zoom Meetings
+            Zoom Meetings
           </MixedText>
         </View>
         {visibleMeetings.length > 1 && (
@@ -677,7 +702,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  dateHighlightBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
   },
   badgeRow: {
     flexDirection: 'row',
