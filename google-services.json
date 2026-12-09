@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "123740727661-q8cba476cgrn55mk1vub0gpeqjesf9ir.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adventisttamiltool.adventisttamiltool",
+            "certificate_hash": "6a7564a3e1586b6134bc573bc0525ae80733e9e3"
+          }
+        },
+        {
           "client_id": "123740727661-rcns0sdqk52s0c59bh6bkf5d0qninbgv.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

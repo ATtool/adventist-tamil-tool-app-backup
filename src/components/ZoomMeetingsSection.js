@@ -491,7 +491,7 @@ export default function ZoomMeetingsSection() {
       if (!isRunningInExpoGo()) {
         try {
           const MediaLibrary = require('expo-media-library');
-          const perm = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
+          const perm = await MediaLibrary.requestPermissionsAsync(true, []);
           if (perm?.granted) {
             await MediaLibrary.Asset.create(localUri);
             Alert.alert('Saved to Gallery', 'Poster image has been saved to your phone gallery.');
