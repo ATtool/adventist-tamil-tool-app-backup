@@ -8,6 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "android": {
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#05070A"
@@ -52,10 +53,25 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Adventist Tamil Tool to access your photos so you can select a QR code image to join a service.",
+          "photosPermission": "Allow Adventist Tamil Tool to access your photos to select images and meeting posters.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Adventist Tamil Tool to access your photos.",
+          "savePhotosPermission": "Allow Adventist Tamil Tool to save meeting posters to your gallery.",
+          "granularPermissions": ["photo"]
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Allow Adventist Tamil Tool to add upcoming Zoom meetings to your calendar."
+        }
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "extra": {
       "eas": {

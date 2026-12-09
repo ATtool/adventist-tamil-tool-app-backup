@@ -37,7 +37,8 @@ import CustomSongsScreen from '../screens/CustomSongsScreen';
 import CreateService from '../screens/CreateService';
 import JoinService from '../screens/JoinService';
 import SavedServices from '../screens/SavedServices';
-import ViewService from '../screens/ViewService'; 
+import ViewService from '../screens/ViewService';
+import AdminPanelScreen from '../screens/AdminPanelScreen';
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -213,6 +214,7 @@ export default function MainNavigation() {
         <Stack.Screen name="JoinService" component={JoinService} />
         <Stack.Screen name="SavedServices" component={SavedServices} />
         <Stack.Screen name="ViewService" component={ViewService} />
+        <Stack.Screen name="AdminPanel" component={AdminPanelScreen} />
 
       </Stack.Navigator>
     </NavigationContainer>

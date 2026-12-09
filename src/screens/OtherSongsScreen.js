@@ -13,6 +13,7 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'; 
+import { useSyncedSongFavorites } from '../hooks/useSyncedSongFavorites';
 import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
 import LyricsNavBar from '../components/song/LyricsNavBar.js';
 import { ScalePressable, AnimatedHeart } from '../components/song/SongAnimations.js';
@@ -82,7 +83,6 @@ export default function OtherSongsScreen() {
   const [search, setSearch] = useState('');
   const [isNumericKeyboard, setIsNumericKeyboard] = useState(true);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favorites, setFavorites] = useState(new Set());
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [categories, setCategories] = useState(['All']);
   const [sortOrder, setSortOrder] = useState('number');
@@ -110,6 +110,8 @@ export default function OtherSongsScreen() {
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => {
     if (hapticsEnabled) Haptics.impactAsync(style);
   }, [hapticsEnabled]);
+
+  const { favorites, toggleFavorite } = useSyncedSongFavorites('othersongs', triggerHaptic);
 
   useFocusEffect(
     useCallback(() => {
@@ -167,25 +169,8 @@ export default function OtherSongsScreen() {
     return () => backHandler.remove();
   }, [isAlphabetMode, selectedLetter, selectedSongIndex, showCategoryModal, showSortMenu, showTextSettings]);
 
-  useEffect(() => { loadFavorites(); fetchSongsFromGist(); }, []);
+  useEffect(() => { fetchSongsFromGist(); }, []);
   useEffect(() => { if (selectedSongIndex !== null) activateKeepAwakeAsync(); else deactivateKeepAwake(); }, [selectedSongIndex]);
-
-  const loadFavorites = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('@othersongs_favs');
-      if (stored) setFavorites(new Set(JSON.parse(stored)));
-    } catch (e) { console.warn("Fav load error", e); }
-  };
-
-  const toggleFavorite = useCallback(async (songId) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-    setFavorites(prev => {
-      const newFavs = new Set(prev);
-      if (newFavs.has(songId)) newFavs.delete(songId); else newFavs.add(songId);
-      AsyncStorage.setItem('@othersongs_favs', JSON.stringify([...newFavs])).catch(e => console.warn(e));
-      return newFavs;
-    });
-  }, [triggerHaptic]);
 
   const processGistData = (result) => {
     let fetchedSongs = [];

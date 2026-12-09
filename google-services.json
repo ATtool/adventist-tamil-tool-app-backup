@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "123740727661",
+    "firebase_url": "https://att-v2-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "att-v2",
+    "storage_bucket": "att-v2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:123740727661:android:8cbfe2dd62b4a2f7ee5264",
+        "android_client_info": {
+          "package_name": "com.adventisttamiltool.adventisttamiltool"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "123740727661-rcns0sdqk52s0c59bh6bkf5d0qninbgv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.adventisttamiltool.adventisttamiltool",
+            "certificate_hash": "dba904c82aa601f8909b2b3563277db02b3f8602"
+          }
+        },
+        {
+          "client_id": "123740727661-dv9ldich8re8r03e7fabndu0rj3uq7bu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFFIjy2hu5nDanXmIa_onFGJDcnHmZ0eE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "123740727661-dv9ldich8re8r03e7fabndu0rj3uq7bu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

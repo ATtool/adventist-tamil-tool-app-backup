@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SettingsProvider } from './src/context/SettingsContext';
+import { AuthProvider } from './src/context/AuthContext';
 import MainNavigation, { navigationRef } from './src/navigation/MainNavigation';
 import { initUserDataDB } from './src/utils/UserDataDB';
 import { scheduleMannaNotifications } from './src/utils/NotificationService';
@@ -201,7 +202,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SettingsProvider>
-        <MainNavigation />
+        <AuthProvider>
+          <MainNavigation />
+        </AuthProvider>
       </SettingsProvider>
     </SafeAreaProvider>
   );

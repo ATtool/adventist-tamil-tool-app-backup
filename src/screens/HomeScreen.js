@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Animated, Easing, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Modal, Image, ScrollView, Linking, Share, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Animated, Easing, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Modal, Image, ScrollView, Linking, Share, AppState, ActivityIndicator } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,11 +8,15 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
+import { ref, onValue } from 'firebase/database';
+import { db } from '../../firebaseSetup';
 import InAppBrowser from '../components/InAppBrowser';
+import ZoomMeetingsSection from '../components/ZoomMeetingsSection';
 
 import appConfig from '../../app.json'; 
 
@@ -41,9 +45,17 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   // We added `typography` here to pull in our global sizes!
   const { isDark, colors, hapticsEnabled, typography, toggleTheme, resolvedFonts } = useSettings();
-  
-  const [isChecking, setIsChecking] = useState(true);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const {
+    isAuthReady,
+    needsOnboarding,
+    userName,
+    isAdmin,
+    isSigningIn,
+    signInWithGoogle,
+    continueAsGuest,
+  } = useAuth();
+  const isChecking = !isAuthReady;
+  const showOnboarding = needsOnboarding;
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   
   const [isMenuOpen, setIsMenuOpen] = useState(false); 
@@ -56,7 +68,6 @@ export default function HomeScreen() {
   const [browserTitle, setBrowserTitle] = useState('');
   
   const [greeting, setGreeting] = useState('');
-  const [userName, setUserName] = useState('');
   const [currentDateStr, setCurrentDateStr] = useState('');
   
   const [tempName, setTempName] = useState('');
@@ -107,8 +118,7 @@ export default function HomeScreen() {
   }, [lastNotificationResponse, navigation]);
 
   useEffect(() => {
-    checkUserData();
-    fetchUpdates(); 
+    const unsubUpdates = subscribeToAdminUpdates();
     checkReadStatus();
     setupDailyNotification();
     
@@ -175,7 +185,17 @@ export default function HomeScreen() {
         Animated.timing(pulseAnim, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true })
       ])
     ).start();
+
+    return () => {
+      if (typeof unsubUpdates === 'function') unsubUpdates();
+    };
   }, []);
+
+  useEffect(() => {
+    if (isAuthReady && !needsOnboarding) {
+      startHomeAnimations();
+    }
+  }, [isAuthReady, needsOnboarding]);
 
   // Keep the greeting correct when the time of day changes, when returning to
   // the screen, and when the app comes back from the background.
@@ -378,70 +398,91 @@ export default function HomeScreen() {
     }, [isChecking, showOnboarding, userName])
   );
 
-  const fetchUpdates = async () => {
-    try {
-      const GIST_URL = 'https://gist.githubusercontent.com/ATtool/d2282fc4e40cab92304a6a3615561a34/raw/updates.json'; 
-      const response = await fetch(GIST_URL);
-      const data = await response.json();
-      const updateList = Array.isArray(data) ? data : [];
-      setUpdates(updateList); 
+  const processUpdateList = async (updateList) => {
+    setUpdates(updateList);
 
-      const storedLastSeenId = await AsyncStorage.getItem('@last_seen_update_id');
-      const storedNotifiedId = await AsyncStorage.getItem('@last_notified_update_id');
-      const storedDismissedVersion = await AsyncStorage.getItem('@dismissed_forced_version');
-      
-      setLastSeenUpdateId(storedLastSeenId);
-      setDismissedForcedVersion(storedDismissedVersion);
+    const storedLastSeenId = await AsyncStorage.getItem('@last_seen_update_id');
+    const storedNotifiedId = await AsyncStorage.getItem('@last_notified_update_id');
+    const storedDismissedVersion = await AsyncStorage.getItem('@dismissed_forced_version');
 
-      if (updateList.length > 0) {
-        const latestId = String(updateList[0].id);
-        
-        if (latestId !== storedNotifiedId) {
-          const updateTitle = isUpdatesTamil ? updateList[0].titleTa : updateList[0].titleEn;
+    setLastSeenUpdateId(storedLastSeenId);
+    setDismissedForcedVersion(storedDismissedVersion);
 
-          // A failing notification must never stop the rest of the update check.
-          try {
-            if (Platform.OS === 'android' && !IS_EXPO_GO) {
-              try {
-                await Notifications.setNotificationChannelAsync('updates', {
-                  name: 'App Updates',
-                  importance: Notifications.AndroidImportance.DEFAULT,
-                });
-              } catch (channelError) {
-                console.warn('Could not create updates notification channel:', channelError);
-              }
+    if (updateList.length > 0) {
+      const latestId = String(updateList[0].id);
+
+      if (latestId !== storedNotifiedId) {
+        const updateTitle = isUpdatesTamil ? updateList[0].titleTa : updateList[0].titleEn;
+
+        try {
+          if (Platform.OS === 'android' && !IS_EXPO_GO) {
+            try {
+              await Notifications.setNotificationChannelAsync('updates', {
+                name: 'App Updates',
+                importance: Notifications.AndroidImportance.DEFAULT,
+              });
+            } catch (channelError) {
+              console.warn('Could not create updates notification channel:', channelError);
             }
-
-            await Notifications.scheduleNotificationAsync({
-              content: {
-                title: "New Update / புதிய அறிவிப்பு",
-                body: updateTitle,
-                data: { screen: 'Updates' },
-                sound: true,
-              },
-              trigger: null, 
-            });
-            await AsyncStorage.setItem('@last_notified_update_id', latestId);
-          } catch (notifyError) {
-            console.warn('Could not show the update notification:', notifyError);
           }
-        }
 
-        const forcedUpdate = updateList.find(item => 
-          item.actionType === 'store_update' && 
-          item.isForced === true &&
-          isUpdateRequired(item.versionRequired)
-        );
-
-        if (forcedUpdate && storedDismissedVersion !== forcedUpdate.versionRequired) {
-          setSelectedUpdate(forcedUpdate);
-          setShowStorePopup(true);
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: "New Update / புதிய அறிவிப்பு",
+              body: updateTitle,
+              data: { screen: 'Updates' },
+              sound: true,
+            },
+            trigger: null,
+          });
+          await AsyncStorage.setItem('@last_notified_update_id', latestId);
+        } catch (notifyError) {
+          console.warn('Could not show the update notification:', notifyError);
         }
       }
 
-    } catch (error) {
-      console.warn("Failed to fetch updates:", error);
+      const forcedUpdate = updateList.find(item =>
+        item.actionType === 'store_update' &&
+        item.isForced === true &&
+        isUpdateRequired(item.versionRequired)
+      );
+
+      if (forcedUpdate && storedDismissedVersion !== forcedUpdate.versionRequired) {
+        setSelectedUpdate(forcedUpdate);
+        setShowStorePopup(true);
+      }
     }
+  };
+
+  const subscribeToAdminUpdates = () => {
+    AsyncStorage.getItem('@app_notifications_cache')
+      .then((cached) => {
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) setUpdates(parsed);
+        }
+      })
+      .catch(() => {});
+
+    const notifsRef = ref(db, 'appNotifications');
+    return onValue(
+      notifsRef,
+      async (snapshot) => {
+        try {
+          const val = snapshot.exists() ? snapshot.val() : {};
+          const updateList = Object.entries(val || {})
+            .map(([id, item]) => ({ id, ...(item || {}) }))
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+          await AsyncStorage.setItem('@app_notifications_cache', JSON.stringify(updateList)).catch(() => {});
+          await processUpdateList(updateList);
+        } catch (error) {
+          console.warn("Failed to process updates:", error);
+        }
+      },
+      (error) => {
+        console.warn("Failed to fetch updates:", error);
+      }
+    );
   };
 
   const handleUpdateAction = (update) => {
@@ -492,31 +533,23 @@ export default function HomeScreen() {
     ]).start();
   };
 
-  const checkUserData = async () => {
-    try {
-      const savedName = await AsyncStorage.getItem('@user_name');
-      if (savedName) {
-        setUserName(savedName);
-        setShowOnboarding(false);
-        startHomeAnimations();
-      } else setShowOnboarding(true);
-    } catch (error) { console.warn(error); } finally { setIsChecking(false); }
-  };
-
   const saveUserData = async () => {
     if (!tempName.trim()) return;
     try {
       if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await AsyncStorage.setItem('@user_name', tempName.trim());
-      await AsyncStorage.setItem('@user_country_name', tempCountry.name);
-      await AsyncStorage.setItem('@user_country_flag', tempCountry.flag);
-      setUserName(tempName.trim());
-      setShowOnboarding(false);
-      
+      await continueAsGuest(tempName.trim(), tempCountry);
       setupDailyNotification();
-      
       startHomeAnimations();
     } catch (error) { console.warn(error); }
+  };
+
+  const handleGoogleOnboarding = async () => {
+    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await signInWithGoogle();
+    if (res?.success) {
+      setupDailyNotification();
+      startHomeAnimations();
+    }
   };
 
   const isTamilText = (text) => /[\u0B80-\u0BFF]/.test(text);
@@ -656,6 +689,8 @@ export default function HomeScreen() {
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.cardSub, { color: colors.subtext, fontSize: typography.body.fontSize, fontFamily: 'Tamil003' }]} allowFontScaling={false}>மாதாந்திர இதழ்</MixedText>
             </AnimatedTouchableOpacity>
           </View>
+
+          <ZoomMeetingsSection />
         </Animated.ScrollView>
       </SafeAreaView>
 
@@ -901,7 +936,15 @@ export default function HomeScreen() {
                 <TouchableOpacity onPress={() => setIsMenuOpen(false)}><Ionicons name="close" size={28} color={colors.text} /></TouchableOpacity>
               </View>
               <ScrollView style={{ padding: 20 }}>
-                
+                {isAdmin && (
+                  <>
+                    <TouchableOpacity style={styles.drawerItem} onPress={() => navigateFromMenu('AdminPanel')}>
+                      <Ionicons name="shield-checkmark" size={24} color={colors.primary} style={{ marginRight: 15 }} />
+                      <MixedText style={{ color: colors.primary, fontSize: typography.title.fontSize, fontWeight: 'bold' }}>Admin Panel</MixedText>
+                    </TouchableOpacity>
+                    <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 15 }} />
+                  </>
+                )}
 
                 <TouchableOpacity style={styles.drawerItem} onPress={() => navigateFromMenu('About')}>
                   <Ionicons name="information-circle" size={24} color={colors.text} style={{ marginRight: 15 }} />
@@ -1070,7 +1113,8 @@ export default function HomeScreen() {
       <Modal visible={isChecking || showOnboarding} animationType="none" statusBarTranslucent={true} onRequestClose={() => {}}>
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
           {showOnboarding && (
-            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.onboardingContainer}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+              <ScrollView contentContainerStyle={styles.onboardingContainer} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <View style={styles.onboardingHeader}>
                 <Animated.View
                   style={{
@@ -1120,7 +1164,33 @@ export default function HomeScreen() {
                   },
                 ]}
               >
-                <MixedText style={[styles.inputLabel, { color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }]}>Enter Your Name</MixedText>
+                <TouchableOpacity
+                  onPress={handleGoogleOnboarding}
+                  disabled={isSigningIn}
+                  activeOpacity={0.85}
+                  style={[styles.googleOnboardBtn, { backgroundColor: '#FFFFFF', borderColor: colors.border }]}
+                >
+                  {isSigningIn ? (
+                    <ActivityIndicator size="small" color="#1F2937" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-google" size={20} color="#DB4437" />
+                      <MixedText style={{ color: '#111827', fontWeight: 'bold', fontSize: typography.body.fontSize, marginLeft: 10 }}>
+                        Continue with Google (Sync Favorites)
+                      </MixedText>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <View style={styles.orRow}>
+                  <View style={[styles.orLine, { backgroundColor: colors.border }]} />
+                  <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginHorizontal: 10 }}>
+                    OR CONTINUE AS GUEST
+                  </MixedText>
+                  <View style={[styles.orLine, { backgroundColor: colors.border }]} />
+                </View>
+
+                <MixedText style={[styles.inputLabel, { color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }]}>Enter Your Name (Guest Mode)</MixedText>
                 <Animated.View
                   style={[
                     styles.inputWrapper,
@@ -1176,6 +1246,7 @@ export default function HomeScreen() {
                   </View>
                 </TouchableOpacity>
               </Animated.View>
+              </ScrollView>
             </KeyboardAvoidingView>
           )}
 
@@ -1220,13 +1291,13 @@ const styles = StyleSheet.create({
   drawerMenu: { width: width * 0.75, height: '100%', shadowColor: '#000', shadowOffset: { width: -5, height: 0 }, shadowOpacity: 0.3, shadowRadius: 5, elevation: 10 },
   drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#333' },
   drawerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15 },
-  onboardingContainer: { flex: 1, padding: 30, justifyContent: 'space-between' },
-  onboardingHeader: { alignItems: 'center', marginTop: 40 },
+  onboardingContainer: { flexGrow: 1, padding: 26, justifyContent: 'space-between' },
+  onboardingHeader: { alignItems: 'center', marginTop: 16 },
   iconContainerBig: { width: 100, height: 100, borderRadius: 50, justifyContent: 'center', alignItems: 'center', marginBottom: 30 },
   welcomeText: { fontWeight: '600', marginBottom: 5 },
   appNameText: { fontWeight: '900', textAlign: 'center', marginBottom: 15 },
   onboardingSub: { textAlign: 'center' },
-  onboardingForm: { marginTop: 40 },
+  onboardingForm: { marginTop: 20 },
   inputLabel: { fontSize: 14, fontWeight: 'bold', marginBottom: 8, marginLeft: 5 },
   input: { borderWidth: 1, borderRadius: 15, padding: 18, fontSize: 16 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', borderRadius: 15, paddingHorizontal: 15, paddingVertical: Platform.OS === 'ios' ? 6 : 2, marginBottom: 4 },
@@ -1254,5 +1325,8 @@ const styles = StyleSheet.create({
   sabbathPrimaryTamil: { color: 'rgba(255,255,255,0.85)', fontFamily: 'Tamil003', fontWeight: 'normal', marginTop: 2, includeFontPadding: false },
   sectionTitle: { fontWeight: 'bold', letterSpacing: 1 },
 
-  sabbathSmallCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 12 }
+  sabbathSmallCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 12 },
+  googleOnboardBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 15, borderRadius: 15, borderWidth: 1, marginBottom: 14 },
+  orRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  orLine: { flex: 1, height: 1 },
 });

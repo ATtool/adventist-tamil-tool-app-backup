@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
 import { useState, useEffect } from 'react';
-import { View, Text, Switch, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, LayoutAnimation } from 'react-native';
+import { View, Text, Switch, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, LayoutAnimation, TextInput, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 import { resolveFace } from '../theme/fontUtils';
 import FontSettingsModal from '../components/FontSettingsModal';
 import FontPickerModal from '../components/FontPickerModal';
@@ -45,6 +46,20 @@ export default function SettingsScreen() {
     typography, restoreDefaultTextSettings,
     fontSettings, resolvedFonts, setMasterFont, resetFontSettings,
   } = useSettings();
+  const {
+    authMode,
+    userName,
+    userEmail,
+    isAdmin,
+    isSigningIn,
+    signInWithGoogle,
+    updateUserName,
+    signOutGoogle,
+  } = useAuth();
+
+  const [showEditNameModal, setShowEditNameModal] = useState(false);
+  const [tempNameInput, setTempNameInput] = useState('');
+  const [savingName, setSavingName] = useState(false);
 
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
@@ -287,6 +302,135 @@ export default function SettingsScreen() {
 
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
           
+          <MixedText style={[styles.sectionTitle, { color: colors.primary, fontSize: typography.h2.fontSize, includeFontPadding: false }]}>ACCOUNT & SYNC</MixedText>
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 28 }]}>
+            {/* Profile & Edit Name Row */}
+            <View style={[styles.cardRow, { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 14 }]}>
+              <View style={[styles.rowLeft, { flex: 1, paddingRight: 10 }]}>
+                <View style={[styles.themeIconCircle, { backgroundColor: authMode === 'google' ? 'rgba(48, 209, 88, 0.14)' : colors.glow }]}>
+                  <Ionicons name={authMode === 'google' ? 'cloud-done' : 'person-outline'} size={21} color={authMode === 'google' ? '#30D158' : colors.primary} />
+                </View>
+                <View style={{ marginLeft: 14, flex: 1 }}>
+                  <MixedText numberOfLines={1} style={[styles.rowText, { color: colors.text, fontSize: typography.body.fontSize, marginLeft: 0, fontWeight: '700', includeFontPadding: false }]}>
+                    {userName || 'Guest'}
+                  </MixedText>
+                  <MixedText numberOfLines={1} style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }}>
+                    {authMode === 'google' ? `Synced • ${userEmail}` : 'Guest Mode (Local only)'}
+                  </MixedText>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => {
+                  if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setTempNameInput(userName || '');
+                  setShowEditNameModal(true);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: colors.glow,
+                  borderColor: colors.primary,
+                  borderWidth: 1,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 12,
+                }}
+              >
+                <Ionicons name="pencil" size={14} color={colors.primary} />
+                <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, fontWeight: 'bold', marginLeft: 5 }}>
+                  Edit Name
+                </MixedText>
+              </TouchableOpacity>
+            </View>
+
+            {/* Google Sign-In (Guest Mode) OR Sign Out (Google Mode) */}
+            {authMode !== 'google' ? (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                disabled={isSigningIn}
+                onPress={() => {
+                  if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  signInWithGoogle();
+                }}
+                style={[styles.cardRow, isAdmin && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+              >
+                <View style={[styles.rowLeft, { flex: 1 }]}>
+                  <View style={[styles.themeIconCircle, { backgroundColor: 'rgba(219, 68, 55, 0.12)' }]}>
+                    <Ionicons name="logo-google" size={20} color="#DB4437" />
+                  </View>
+                  <View style={{ marginLeft: 14, flex: 1 }}>
+                    <MixedText style={{ color: colors.text, fontSize: typography.body.fontSize, fontWeight: '700', includeFontPadding: false }}>
+                      Sign in with Google
+                    </MixedText>
+                    <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }}>
+                      Sync song favorites, Bible favorites & highlights
+                    </MixedText>
+                  </View>
+                </View>
+                {isSigningIn ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
+                )}
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  Alert.alert(
+                    'Sign Out',
+                    'Switch back to Guest Mode? Your synced data remains safely saved in your Google account.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Sign Out', style: 'destructive', onPress: () => signOutGoogle() },
+                    ]
+                  );
+                }}
+                style={[styles.cardRow, isAdmin && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+              >
+                <View style={styles.rowLeft}>
+                  <View style={[styles.themeIconCircle, { backgroundColor: 'rgba(255, 69, 58, 0.12)' }]}>
+                    <Ionicons name="log-out-outline" size={20} color="#FF453A" />
+                  </View>
+                  <View style={{ marginLeft: 14 }}>
+                    <MixedText style={{ color: '#FF453A', fontSize: typography.body.fontSize, fontWeight: '700', includeFontPadding: false }}>
+                      Sign Out (Switch to Guest)
+                    </MixedText>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
+              </TouchableOpacity>
+            )}
+
+            {/* Admin Panel Link (Only visible to the 3 authorized Admin Gmail IDs) */}
+            {isAdmin && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  navigation.navigate('AdminPanel');
+                }}
+                style={styles.cardRow}
+              >
+                <View style={styles.rowLeft}>
+                  <View style={[styles.themeIconCircle, { backgroundColor: 'rgba(0, 240, 255, 0.14)' }]}>
+                    <Ionicons name="shield-checkmark" size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ marginLeft: 14 }}>
+                    <MixedText style={{ color: colors.primary, fontSize: typography.body.fontSize, fontWeight: '700', includeFontPadding: false }}>
+                      Admin Panel
+                    </MixedText>
+                    <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, includeFontPadding: false }}>
+                      Manage Zoom Meetings & App Notifications
+                    </MixedText>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+              </TouchableOpacity>
+            )}
+          </View>
+
           <MixedText style={[styles.sectionTitle, { color: colors.primary, fontSize: typography.h2.fontSize, includeFontPadding: false }]}>APPEARANCE & FEEL</MixedText>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             
@@ -665,6 +809,65 @@ export default function SettingsScreen() {
         visible={showFontSettings}
         onClose={() => setShowFontSettings(false)}
       />
+
+      {/* Edit Name Modal (Works for Guest & Google Login Mode) */}
+      <Modal visible={showEditNameModal} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setShowEditNameModal(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.82)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: colors.cardSolid, borderRadius: 22, borderWidth: 1, borderColor: colors.border, padding: 20 }}>
+            <MixedText style={{ color: colors.text, fontSize: typography.h2.fontSize, fontWeight: 'bold' }}>
+              Edit Your Name
+            </MixedText>
+            <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 4 }}>
+              {authMode === 'google' ? 'Updates across all devices signed in with your Google account' : 'Updates your display name on this device'}
+            </MixedText>
+            <TextInput
+              style={{
+                marginTop: 14,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                color: colors.text,
+                backgroundColor: isDark ? '#0D1724' : '#F8FAFC',
+                fontSize: 16,
+              }}
+              placeholder="Enter your name"
+              placeholderTextColor={colors.subtext}
+              value={tempNameInput}
+              onChangeText={setTempNameInput}
+              autoFocus
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity
+                onPress={() => setShowEditNameModal(false)}
+                style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: colors.border }}
+              >
+                <MixedText style={{ color: colors.subtext, fontWeight: 'bold' }}>Cancel</MixedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={savingName || !tempNameInput.trim()}
+                onPress={async () => {
+                  setSavingName(true);
+                  await updateUserName(tempNameInput.trim());
+                  setSavingName(false);
+                  setShowEditNameModal(false);
+                }}
+                style={{
+                  paddingVertical: 10,
+                  paddingHorizontal: 18,
+                  borderRadius: 10,
+                  backgroundColor: tempNameInput.trim() ? colors.primary : colors.border,
+                }}
+              >
+                <MixedText style={{ color: isDark ? '#000' : '#FFF', fontWeight: 'bold' }}>
+                  {savingName ? 'Saving...' : 'Save'}
+                </MixedText>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <FontPickerModal
         visible={!!fontPicker}

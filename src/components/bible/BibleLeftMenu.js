@@ -10,6 +10,7 @@ import { useSettings } from '../../context/SettingsContext';
 import booksData from '../../data/books.json'; 
 import { querySync, executeRunSync } from '../../utils/DatabaseManager';
 import { dbPath, ensureDbDirectory } from '../../utils/dbPaths';
+import { pushBibleDataToCloud } from '../../utils/CloudSyncService';
 
 const { width } = Dimensions.get('window');
 
@@ -94,6 +95,7 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
     try {
       executeRunSync('UserData.db', `DELETE FROM favorites WHERE id = ?`, [id]);
       fetchUserData();
+      pushBibleDataToCloud();
       if (onDataChange) onDataChange(); 
     } catch (e) {}
   }

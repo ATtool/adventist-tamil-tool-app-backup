@@ -11,6 +11,7 @@ import { useSettings } from '../context/SettingsContext';
 import booksData from '../data/books.json';
 import { getSafeDb, getTableNameSync } from '../utils/DatabaseManager';
 import { requestChapter, cancelAllRequests } from '../utils/DatabaseWorker';
+import { pushBibleDataToCloud, subscribeToSyncUpdates } from '../utils/CloudSyncService';
 
 import VerseRenderer from '../components/bible/VerseRenderer';
 import BibleHeader from '../components/bible/BibleHeader';
@@ -101,6 +102,12 @@ export default function BibleScreen() {
   }, [activeBookId, activeChapter, bibleLanguage, activeEnglishVersion]);
 
   useEffect(() => {
+    return subscribeToSyncUpdates(() => {
+      refreshUserDataSync();
+    });
+  }, [activeBookId, activeChapter]);
+
+  useEffect(() => {
     if (!isLoading && targetVerse && verses.length > 0) {
       const index = verses.findIndex(v => v.verse === targetVerse);
       if (index !== -1 && flatListRef.current) {
@@ -182,6 +189,7 @@ export default function BibleScreen() {
       }
       setSelectedVerses([]); 
       refreshUserDataSync();
+      pushBibleDataToCloud();
     } catch (e) {}
   }
 
@@ -194,6 +202,7 @@ export default function BibleScreen() {
         if (color) db.runSync(`INSERT INTO highlights (book_id, chapter, verse, color) VALUES (?, ?, ?, ?)`, [activeBookId, activeChapter, v.verse, color]);
       }
       setShowHighlightPalette(false); setSelectedVerses([]); refreshUserDataSync();
+      pushBibleDataToCloud();
     } catch (e) {}
   }
 

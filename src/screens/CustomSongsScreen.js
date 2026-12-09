@@ -13,6 +13,7 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'; // Added useRoute here
+import { useSyncedSongFavorites } from '../hooks/useSyncedSongFavorites';
 
 // Database Functions
 import { getCustomSongs, addCustomSong, updateCustomSong, deleteCustomSong } from '../utils/UserDataDB';
@@ -72,7 +73,6 @@ export default function CustomSongsScreen() {
   const [songs, setSongs] = useState([]);
   const [search, setSearch] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favorites, setFavorites] = useState(new Set());
   const [sortOrder, setSortOrder] = useState('number'); 
   const [showSortMenu, setShowSortMenu] = useState(false);
 
@@ -102,6 +102,8 @@ export default function CustomSongsScreen() {
     if (hapticsEnabled) Haptics.impactAsync(style); 
   }, [hapticsEnabled]);
 
+  const { favorites, toggleFavorite, reloadFavorites } = useSyncedSongFavorites('custom_songs', triggerHaptic);
+
   // Load Animation
   useFocusEffect(
     useCallback(() => {
@@ -112,8 +114,8 @@ export default function CustomSongsScreen() {
         Animated.timing(listAnim, { toValue: 1, duration: 500, useNativeDriver: true })
       ]).start();
       loadSongs();
-      loadFavorites();
-    }, [])
+      reloadFavorites();
+    }, [reloadFavorites])
   );
 
   useEffect(() => {
@@ -141,23 +143,6 @@ export default function CustomSongsScreen() {
     const fetchedSongs = getCustomSongs();
     setSongs(fetchedSongs || []);
   };
-
-  const loadFavorites = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('@custom_songs_favs');
-      if (stored) setFavorites(new Set(JSON.parse(stored)));
-    } catch(e) { console.warn("Fav load error", e); }
-  };
-
-  const toggleFavorite = useCallback(async (songId) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-    setFavorites(prev => {
-      const newFavs = new Set(prev);
-      if (newFavs.has(songId)) newFavs.delete(songId); else newFavs.add(songId);
-      AsyncStorage.setItem('@custom_songs_favs', JSON.stringify([...newFavs])).catch(e => console.warn(e));
-      return newFavs;
-    });
-  }, [triggerHaptic]);
 
   // Filters & Sorting
   const filteredSongs = useMemo(() => {

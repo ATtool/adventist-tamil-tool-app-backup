@@ -14,6 +14,7 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { useSyncedSongFavorites } from '../hooks/useSyncedSongFavorites';
 import LyricsGestureArea from '../components/song/LyricsGestureArea.js';
 import LyricsNavBar from '../components/song/LyricsNavBar.js';
 import { ScalePressable, AnimatedHeart } from '../components/song/SongAnimations.js';
@@ -85,7 +86,6 @@ export default function ThirumaraiHopeScreen() {
   const [search, setSearch] = useState('');
   const [isNumericKeyboard, setIsNumericKeyboard] = useState(true);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-  const [favorites, setFavorites] = useState(new Set());
   
   const [sortOrder, setSortOrder] = useState('number'); 
   const [selectedLetter, setSelectedLetter] = useState('All');
@@ -116,6 +116,8 @@ export default function ThirumaraiHopeScreen() {
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => { 
     if (hapticsEnabled) Haptics.impactAsync(style); 
   }, [hapticsEnabled]);
+
+  const { favorites, toggleFavorite } = useSyncedSongFavorites('thirumarai', triggerHaptic);
 
   useFocusEffect(
     useCallback(() => {
@@ -172,25 +174,8 @@ export default function ThirumaraiHopeScreen() {
     return () => backHandler.remove();
   }, [isAlphabetMode, selectedLetter, selectedSongIndex, showSortMenu, showTextSettings]);
 
-  useEffect(() => { loadFavorites(); fetchSongs(); }, [isThanglish]);
+  useEffect(() => { fetchSongs(); }, [isThanglish]);
   useEffect(() => { if (selectedSongIndex !== null) activateKeepAwakeAsync(); else deactivateKeepAwake(); }, [selectedSongIndex]);
-
-  const loadFavorites = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('@thirumarai_favs');
-      if (stored) setFavorites(new Set(JSON.parse(stored)));
-    } catch(e) { console.warn("Fav load error", e); }
-  };
-
-  const toggleFavorite = useCallback(async (songId) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
-    setFavorites(prev => {
-      const newFavs = new Set(prev);
-      if (newFavs.has(songId)) newFavs.delete(songId); else newFavs.add(songId);
-      AsyncStorage.setItem('@thirumarai_favs', JSON.stringify([...newFavs])).catch(e => console.warn(e));
-      return newFavs;
-    });
-  }, [triggerHaptic]);
 
   const fetchSongs = async () => {
     let db = null;
