@@ -17,6 +17,7 @@ import { ref, onValue } from 'firebase/database';
 import { db } from '../../firebaseSetup';
 import InAppBrowser from '../components/InAppBrowser';
 import ZoomMeetingsSection from '../components/ZoomMeetingsSection';
+import VideoPromotionsSection from '../components/VideoPromotionsSection';
 
 import appConfig from '../../app.json'; 
 
@@ -691,6 +692,7 @@ export default function HomeScreen() {
           </View>
 
           <ZoomMeetingsSection />
+          <VideoPromotionsSection />
         </Animated.ScrollView>
       </SafeAreaView>
 

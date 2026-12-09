@@ -23,6 +23,11 @@ import { useNavigation } from '@react-navigation/native';
 import { db } from '../../firebaseSetup';
 import { useSettings } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
+import {
+  detectVideoPlatform,
+  getInstantThumbnailFromUrl,
+  fetchVideoMetadata,
+} from '../utils/videoLinkHelper';
 
 const TARGET_SCREENS = [
   { label: 'Today\'s Manna', value: 'TodaysManna' },
@@ -127,13 +132,14 @@ export default function AdminPanelScreen() {
   const { colors, isDark, typography } = useSettings();
   const { isAdmin, userEmail } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('meetings'); // 'meetings' | 'notifications'
+  const [activeTab, setActiveTab] = useState('meetings'); // 'meetings' | 'videos' | 'notifications'
   const [imgbbKey, setImgbbKey] = useState('');
   const [editingKey, setEditingKey] = useState(false);
   const [tempKeyInput, setTempKeyInput] = useState('');
   const [savingKey, setSavingKey] = useState(false);
 
   const [meetings, setMeetings] = useState([]);
+  const [videosList, setVideosList] = useState([]);
   const [notificationsList, setNotificationsList] = useState([]);
 
   // Meeting Form Modal State
@@ -151,6 +157,19 @@ export default function AdminPanelScreen() {
   const [mSendPush, setMSendPush] = useState(true);
   const [savingMeeting, setSavingMeeting] = useState(false);
   const [pickerState, setPickerState] = useState(null); // { target: 'start' | 'end', mode: 'date' | 'time' }
+
+  // Video Form Modal State
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [editingVideoId, setEditingVideoId] = useState(null);
+  const [vLink, setVLink] = useState('');
+  const [vTitle, setVTitle] = useState('');
+  const [vCreator, setVCreator] = useState('');
+  const [vMediaType, setVMediaType] = useState('video'); // 'video' | 'playlist'
+  const [vThumbUrl, setVThumbUrl] = useState('');
+  const [vEndDate, setVEndDate] = useState(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+  const [vSendPush, setVSendPush] = useState(true);
+  const [fetchingVideoMeta, setFetchingVideoMeta] = useState(false);
+  const [savingVideo, setSavingVideo] = useState(false);
 
   // Notification Form Modal State
   const [showNotifModal, setShowNotifModal] = useState(false);
@@ -205,9 +224,27 @@ export default function AdminPanelScreen() {
       setNotificationsList(list);
     });
 
+    const videosRef = ref(db, 'socialVideos');
+    const unsubVideos = onValue(videosRef, (snap) => {
+      const val = snap.exists() ? snap.val() : {};
+      const now = Date.now();
+      const active = [];
+      Object.entries(val || {}).forEach(([id, item]) => {
+        if (!item) return;
+        if (Number(item.endTime) <= now) {
+          remove(ref(db, `socialVideos/${id}`)).catch(() => {});
+        } else {
+          active.push({ id, ...item });
+        }
+      });
+      active.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      setVideosList(active);
+    });
+
     return () => {
       unsubKey();
       unsubMeetings();
+      unsubVideos();
       unsubNotifs();
     };
   }, [isAdmin]);
@@ -322,6 +359,14 @@ export default function AdminPanelScreen() {
       if (mEndDate <= updated) {
         setMEndDate(new Date(updated.getTime() + 2 * 60 * 60 * 1000));
       }
+    } else if (pickerState.target === 'videoEnd') {
+      const updated = new Date(vEndDate);
+      if (pickerState.mode === 'date') {
+        updated.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+      } else {
+        updated.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
+      }
+      setVEndDate(updated);
     } else {
       const updated = new Date(mEndDate);
       if (pickerState.mode === 'date') {
@@ -517,6 +562,131 @@ export default function AdminPanelScreen() {
     ]);
   };
 
+  const loadVideoPreviewFromUrl = async (url, overwriteExistingText = false) => {
+    const clean = String(url || '').trim();
+    if (!clean || !clean.includes('.')) return;
+
+    const platform = detectVideoPlatform(clean);
+    if (platform.key === 'youtube_playlist') setVMediaType('playlist');
+
+    const instantThumb = getInstantThumbnailFromUrl(clean);
+    if (instantThumb) setVThumbUrl(instantThumb);
+
+    setFetchingVideoMeta(true);
+    try {
+      const meta = await fetchVideoMetadata(clean);
+      if (meta.thumbnailUrl) setVThumbUrl(meta.thumbnailUrl);
+      if (meta.title) setVTitle((prev) => (overwriteExistingText || !prev.trim() ? meta.title : prev));
+      if (meta.creatorName) setVCreator((prev) => (overwriteExistingText || !prev.trim() ? meta.creatorName : prev));
+    } finally {
+      setFetchingVideoMeta(false);
+    }
+  };
+
+  const openNewVideoModal = () => {
+    setEditingVideoId(null);
+    setVLink('');
+    setVTitle('');
+    setVCreator('');
+    setVMediaType('video');
+    setVThumbUrl('');
+    setVEndDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
+    setVSendPush(true);
+    setShowVideoModal(true);
+  };
+
+  const openEditVideoModal = (item) => {
+    setEditingVideoId(item.id);
+    setVLink(item.link || '');
+    setVTitle(item.title || '');
+    setVCreator(item.creatorName || '');
+    setVMediaType(item.mediaType || 'video');
+    setVThumbUrl(item.thumbnailUrl || '');
+    setVEndDate(new Date(Number(item.endTime) || Date.now() + 7 * 24 * 60 * 60 * 1000));
+    setVSendPush(false);
+    setShowVideoModal(true);
+  };
+
+  const handleSaveVideo = async () => {
+    const cleanLink = vLink.trim();
+    if (!cleanLink) {
+      Alert.alert('Required', 'Please paste the YouTube or Social Media video/playlist link.');
+      return;
+    }
+    if (!vTitle.trim()) {
+      Alert.alert('Required', 'Please enter a title for this video or playlist.');
+      return;
+    }
+    const endMs = vEndDate.getTime();
+    if (endMs <= Date.now()) {
+      Alert.alert('Invalid End Time', 'End time must be in the future.');
+      return;
+    }
+
+    setSavingVideo(true);
+    try {
+      let resolvedThumb = vThumbUrl.trim() || getInstantThumbnailFromUrl(cleanLink);
+      if (!resolvedThumb) {
+        const meta = await fetchVideoMetadata(cleanLink);
+        resolvedThumb = meta.thumbnailUrl || '';
+      }
+
+      const targetRef = editingVideoId
+        ? ref(db, `socialVideos/${editingVideoId}`)
+        : push(ref(db, 'socialVideos'));
+
+      const payload = {
+        link: /^https?:\/\//i.test(cleanLink) ? cleanLink : `https://${cleanLink}`,
+        title: vTitle.trim(),
+        creatorName: vCreator.trim(),
+        mediaType: vMediaType,
+        thumbnailUrl: resolvedThumb,
+        endTime: endMs,
+        createdAt: editingVideoId ? undefined : Date.now(),
+        updatedBy: userEmail,
+        updatedAt: Date.now(),
+      };
+      if (!payload.createdAt) {
+        const existing = videosList.find((x) => x.id === editingVideoId);
+        payload.createdAt = existing?.createdAt || Date.now();
+      }
+
+      await set(targetRef, payload);
+
+      if (vSendPush) {
+        await sendExpoPushToAllUsers(
+          `🎬 ${payload.title}`,
+          payload.creatorName ? `By ${payload.creatorName} • Watch now` : 'Watch new featured video in Adventist Tamil Tool',
+          { screen: 'Home', type: 'social_video' }
+        );
+      }
+
+      setShowVideoModal(false);
+      Alert.alert('Published!', 'Video is now live on the Home Screen.');
+    } catch (e) {
+      Alert.alert('Save Failed', e?.message || 'Could not publish video.');
+    } finally {
+      setSavingVideo(false);
+    }
+  };
+
+  const handleDeleteVideo = (item) => {
+    Alert.alert('Delete Video', `Remove "${item.title}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await remove(ref(db, `socialVideos/${item.id}`));
+          } catch (e) {
+            Alert.alert('Error', 'Could not delete video.');
+          }
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <LinearGradient
@@ -600,15 +770,35 @@ export default function AdminPanelScreen() {
               onPress={() => setActiveTab('meetings')}
               style={[styles.tabBtn, activeTab === 'meetings' && { backgroundColor: colors.primary }]}
             >
-              <Ionicons name="videocam" size={16} color={activeTab === 'meetings' ? (isDark ? '#000' : '#FFF') : colors.subtext} />
+              <Ionicons name="videocam" size={15} color={activeTab === 'meetings' ? (isDark ? '#000' : '#FFF') : colors.subtext} />
               <MixedText
+                numberOfLines={1}
                 style={{
-                  marginLeft: 6,
+                  marginLeft: 5,
                   fontWeight: 'bold',
+                  fontSize: 12,
                   color: activeTab === 'meetings' ? (isDark ? '#000' : '#FFF') : colors.subtext,
                 }}
               >
-                Zoom Meetings ({meetings.length})
+                Zoom ({meetings.length})
+              </MixedText>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setActiveTab('videos')}
+              style={[styles.tabBtn, activeTab === 'videos' && { backgroundColor: colors.primary }]}
+            >
+              <Ionicons name="logo-youtube" size={15} color={activeTab === 'videos' ? (isDark ? '#000' : '#FFF') : colors.subtext} />
+              <MixedText
+                numberOfLines={1}
+                style={{
+                  marginLeft: 5,
+                  fontWeight: 'bold',
+                  fontSize: 12,
+                  color: activeTab === 'videos' ? (isDark ? '#000' : '#FFF') : colors.subtext,
+                }}
+              >
+                Videos ({videosList.length})
               </MixedText>
             </TouchableOpacity>
 
@@ -616,15 +806,17 @@ export default function AdminPanelScreen() {
               onPress={() => setActiveTab('notifications')}
               style={[styles.tabBtn, activeTab === 'notifications' && { backgroundColor: colors.primary }]}
             >
-              <Ionicons name="notifications" size={16} color={activeTab === 'notifications' ? (isDark ? '#000' : '#FFF') : colors.subtext} />
+              <Ionicons name="notifications" size={15} color={activeTab === 'notifications' ? (isDark ? '#000' : '#FFF') : colors.subtext} />
               <MixedText
+                numberOfLines={1}
                 style={{
-                  marginLeft: 6,
+                  marginLeft: 5,
                   fontWeight: 'bold',
+                  fontSize: 12,
                   color: activeTab === 'notifications' ? (isDark ? '#000' : '#FFF') : colors.subtext,
                 }}
               >
-                Notifications ({notificationsList.length})
+                Alerts ({notificationsList.length})
               </MixedText>
             </TouchableOpacity>
           </View>
@@ -686,6 +878,68 @@ export default function AdminPanelScreen() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleDeleteMeeting(item)}
+                        style={[styles.itemActionBtn, { borderColor: 'rgba(255,69,58,0.4)' }]}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#FF453A" />
+                        <MixedText style={{ color: '#FF453A', marginLeft: 5, fontSize: 12, fontWeight: 'bold' }}>Delete</MixedText>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+          ) : activeTab === 'videos' ? (
+            <View>
+              <TouchableOpacity
+                onPress={openNewVideoModal}
+                style={[styles.addBigBtn, { backgroundColor: colors.primary }]}
+              >
+                <Ionicons name="add-circle" size={22} color={isDark ? '#000' : '#FFF'} />
+                <MixedText style={{ color: isDark ? '#000' : '#FFF', fontWeight: 'bold', fontSize: 16, marginLeft: 8 }}>
+                  Add YouTube / Social Video
+                </MixedText>
+              </TouchableOpacity>
+
+              {videosList.length === 0 ? (
+                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, alignItems: 'center', paddingVertical: 28 }]}>
+                  <MixedText style={{ color: colors.subtext }}>No active videos scheduled.</MixedText>
+                </View>
+              ) : (
+                videosList.map((item) => (
+                  <View key={item.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                      {!!item.thumbnailUrl && (
+                        <Image
+                          source={{ uri: item.thumbnailUrl }}
+                          style={{ width: 88, height: 56, borderRadius: 10, marginRight: 12, backgroundColor: '#111' }}
+                          resizeMode="cover"
+                        />
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <MixedText style={{ color: colors.text, fontWeight: 'bold', fontSize: typography.title.fontSize }}>
+                          {item.title}
+                        </MixedText>
+                        {!!item.creatorName && (
+                          <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, marginTop: 2 }}>
+                            Creator: {item.creatorName}
+                          </MixedText>
+                        )}
+                        <MixedText style={{ color: '#FF9F0A', fontSize: typography.caption.fontSize, marginTop: 2 }}>
+                          Hidden End: {formatDateTimeShort(item.endTime)}
+                        </MixedText>
+                      </View>
+                    </View>
+
+                    <View style={styles.itemActionRow}>
+                      <TouchableOpacity
+                        onPress={() => openEditVideoModal(item)}
+                        style={[styles.itemActionBtn, { borderColor: colors.border }]}
+                      >
+                        <Ionicons name="create-outline" size={16} color={colors.primary} />
+                        <MixedText style={{ color: colors.text, marginLeft: 5, fontSize: 12, fontWeight: 'bold' }}>Edit</MixedText>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteVideo(item)}
                         style={[styles.itemActionBtn, { borderColor: 'rgba(255,69,58,0.4)' }]}
                       >
                         <Ionicons name="trash-outline" size={16} color="#FF453A" />
@@ -884,7 +1138,7 @@ export default function AdminPanelScreen() {
               </TouchableOpacity>
             </View>
 
-            {pickerState && (
+            {pickerState && pickerState.target !== 'videoEnd' && (
               <DateTimePicker
                 value={pickerState.target === 'start' ? mStartDate : mEndDate}
                 mode={pickerState.mode}
@@ -1070,6 +1324,170 @@ export default function AdminPanelScreen() {
               ) : (
                 <MixedText style={{ color: isDark ? '#000' : '#FFF', fontWeight: 'bold', fontSize: 16 }}>
                   {editingNotifId ? 'Update Notification' : 'Publish Notification'}
+                </MixedText>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* ADD / EDIT YOUTUBE & SOCIAL VIDEO MODAL */}
+      <Modal visible={showVideoModal} animationType="slide" onRequestClose={() => setShowVideoModal(false)}>
+        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            <TouchableOpacity onPress={() => setShowVideoModal(false)}>
+              <Ionicons name="close" size={28} color={colors.text} />
+            </TouchableOpacity>
+            <MixedText style={{ color: colors.text, fontSize: typography.h2.fontSize, fontWeight: 'bold' }}>
+              {editingVideoId ? 'Edit Video' : 'Add YouTube / Social Video'}
+            </MixedText>
+            <View style={{ width: 28 }} />
+          </View>
+
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+            <MixedText style={[styles.label, { color: colors.text }]}>Video or Playlist Link *</MixedText>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
+              placeholder="Paste YouTube, Playlist, Instagram, or Facebook link..."
+              placeholderTextColor={colors.subtext}
+              value={vLink}
+              onChangeText={(txt) => {
+                setVLink(txt);
+                loadVideoPreviewFromUrl(txt, false);
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+              <MixedText style={{ color: colors.subtext, fontSize: 12 }}>
+                {fetchingVideoMeta ? 'Loading thumbnail preview...' : 'Thumbnail auto-loads from link'}
+              </MixedText>
+              <TouchableOpacity
+                onPress={() => loadVideoPreviewFromUrl(vLink, true)}
+                style={[styles.smallOutlineBtn, { borderColor: colors.primary }]}
+              >
+                <MixedText style={{ color: colors.primary, fontSize: 12, fontWeight: 'bold' }}>
+                  Auto-Load Preview
+                </MixedText>
+              </TouchableOpacity>
+            </View>
+
+            {/* Thumbnail Preview */}
+            <View style={[styles.posterPickerBox, { borderColor: colors.border, backgroundColor: colors.card, marginTop: 12, height: 175 }]}>
+              {fetchingVideoMeta && !vThumbUrl ? (
+                <ActivityIndicator size="large" color={colors.primary} />
+              ) : vThumbUrl ? (
+                <Image source={{ uri: vThumbUrl }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+              ) : (
+                <View style={{ alignItems: 'center' }}>
+                  <Ionicons name="logo-youtube" size={38} color={colors.subtext} />
+                  <MixedText style={{ color: colors.subtext, marginTop: 6, fontSize: 12 }}>
+                    Thumbnail preview will appear here
+                  </MixedText>
+                </View>
+              )}
+            </View>
+
+            <MixedText style={[styles.label, { color: colors.text }]}>Video Type</MixedText>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {[
+                { key: 'video', label: 'Single Video' },
+                { key: 'playlist', label: 'Playlist' },
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.key}
+                  onPress={() => setVMediaType(opt.key)}
+                  style={[
+                    styles.chipBtn,
+                    { flex: 1, alignItems: 'center', borderColor: colors.border, backgroundColor: vMediaType === opt.key ? colors.primary : colors.card },
+                  ]}
+                >
+                  <MixedText style={{ color: vMediaType === opt.key ? (isDark ? '#000' : '#FFF') : colors.text, fontWeight: 'bold' }}>
+                    {opt.label}
+                  </MixedText>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <MixedText style={[styles.label, { color: colors.text }]}>Video / Playlist Title *</MixedText>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
+              placeholder="e.g. Sabbath Sermon / சிறப்பு பாடல்"
+              placeholderTextColor={colors.subtext}
+              value={vTitle}
+              onChangeText={setVTitle}
+            />
+
+            <MixedText style={[styles.label, { color: colors.text }]}>Content Creator Name</MixedText>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
+              placeholder="e.g. Amazing Faith Ministries / Pr. Kedwik"
+              placeholderTextColor={colors.subtext}
+              value={vCreator}
+              onChangeText={setVCreator}
+            />
+
+            <MixedText style={[styles.label, { color: colors.text }]}>Thumbnail URL (Auto-filled, optional edit)</MixedText>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
+              placeholder="https://..."
+              placeholderTextColor={colors.subtext}
+              value={vThumbUrl}
+              onChangeText={setVThumbUrl}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <MixedText style={[styles.label, { color: '#FF9F0A' }]}>
+              End Date & Time (Hidden from Users — Auto-hides Video)
+            </MixedText>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setPickerState({ target: 'videoEnd', mode: 'date' })}
+                style={[styles.pickerBtn, { borderColor: '#FF9F0A', backgroundColor: colors.card }]}
+              >
+                <Ionicons name="calendar-outline" size={18} color="#FF9F0A" />
+                <MixedText style={{ color: colors.text, marginLeft: 8 }}>{vEndDate.toLocaleDateString()}</MixedText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setPickerState({ target: 'videoEnd', mode: 'time' })}
+                style={[styles.pickerBtn, { borderColor: '#FF9F0A', backgroundColor: colors.card }]}
+              >
+                <Ionicons name="time-outline" size={18} color="#FF9F0A" />
+                <MixedText style={{ color: colors.text, marginLeft: 8 }}>
+                  {vEndDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </MixedText>
+              </TouchableOpacity>
+            </View>
+
+            {pickerState && pickerState.target === 'videoEnd' && (
+              <DateTimePicker
+                value={vEndDate}
+                mode={pickerState.mode}
+                is24Hour={false}
+                onChange={handleDateChange}
+              />
+            )}
+
+            <View style={[styles.switchRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <MixedText style={{ color: colors.text, fontWeight: 'bold' }}>Send Push Alert to All Users</MixedText>
+                <MixedText style={{ color: colors.subtext, fontSize: 12 }}>Notify users about this video</MixedText>
+              </View>
+              <Switch value={vSendPush} onValueChange={setVSendPush} trackColor={{ true: colors.primary }} />
+            </View>
+
+            <TouchableOpacity
+              onPress={handleSaveVideo}
+              disabled={savingVideo}
+              style={[styles.addBigBtn, { backgroundColor: colors.primary, marginTop: 20 }]}
+            >
+              {savingVideo ? (
+                <ActivityIndicator size="small" color={isDark ? '#000' : '#FFF'} />
+              ) : (
+                <MixedText style={{ color: isDark ? '#000' : '#FFF', fontWeight: 'bold', fontSize: 16 }}>
+                  {editingVideoId ? 'Update Video' : 'Publish Video'}
                 </MixedText>
               )}
             </TouchableOpacity>
