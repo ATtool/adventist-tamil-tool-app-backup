@@ -145,8 +145,10 @@ export default function CreateService() {
     if (!meetingName || blocks.length === 0) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
     
+    const existingShareId = serviceId ? route.params?.editService?.shareId : null;
     const newService = {
       id: serviceId || Date.now().toString(), // Use existing ID if we are editing
+      ...(existingShareId ? { shareId: existingShareId } : {}),
       name: meetingName,
       date: meetingDate.toISOString(),
       agenda: blocks

@@ -26,6 +26,7 @@ import { isRunningInExpoGo } from 'expo';
 import { ref, onValue } from 'firebase/database';
 import { db } from '../../firebaseSetup';
 import { useSettings } from '../context/SettingsContext';
+import { isHomeLayoutEntry } from '../utils/homeLayoutHelper';
 
 const { width, height } = Dimensions.get('window');
 const CACHE_KEY = '@zoom_meetings_cache';
@@ -436,10 +437,12 @@ export default function ZoomMeetingsSection() {
       async (snapshot) => {
         if (!mounted) return;
         const val = snapshot.exists() ? snapshot.val() : {};
-        const list = Object.entries(val || {}).map(([id, item]) => ({
-          id,
-          ...(item || {}),
-        }));
+        const list = Object.entries(val || {})
+          .filter(([id, item]) => !isHomeLayoutEntry(id, item))
+          .map(([id, item]) => ({
+            id,
+            ...(item || {}),
+          }));
         setMeetings(list);
         setNow(Date.now());
 

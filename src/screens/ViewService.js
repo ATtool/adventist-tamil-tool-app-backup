@@ -8,12 +8,16 @@ import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import * as SQLite from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
+import * as Sharing from 'expo-sharing';
 import Slider from '@react-native-community/slider';
 import QRCode from 'react-native-qrcode-svg';
 import ViewShot from 'react-native-view-shot';
 
-import { ref, set } from "firebase/database";
-import { db } from "../../firebaseSetup"; 
+import {
+  buildServiceShareMessage,
+  generateServiceCode,
+  uploadServiceToCloud,
+} from '../utils/serviceShareHelper';
 
 import booksData from '../data/books.json';
 import { dbDirectoryOption } from '../utils/dbPaths';
@@ -168,54 +172,56 @@ export default function ViewService() {
     setIsGeneratingLink(true);
 
     try {
-      const shortId = shareId || Math.random().toString(36).substring(2, 8).toUpperCase(); 
-      const serviceRef = ref(db, 'services/' + shortId);
-      
-      const sanitizedService = JSON.parse(JSON.stringify({ ...service, shareId: shortId }));
-      await set(serviceRef, sanitizedService); 
+      const shortId = shareId || generateServiceCode();
+      await uploadServiceToCloud(service, shortId);
       setShareId(shortId);
     } catch (error) {
       console.error("Firebase Error:", error);
-      Alert.alert("Connection Error", "Ensure you have internet access to generate a sharing link.");
-      setShowInviteModal(false);
+      // A previously shared service still has a working ID offline; show the
+      // QR instead of hiding it. Only a brand-new invite needs the network.
+      if (!shareId) {
+        Alert.alert("Connection Error", "Ensure you have internet access to generate a sharing link.");
+        setShowInviteModal(false);
+      }
     } finally {
       setIsGeneratingLink(false);
     }
   };
 
-  const formattedDate = new Date(service.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const formattedDate = service?.date
+    ? new Date(service.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+    : '';
+  const agenda = Array.isArray(service?.agenda) ? service.agenda : [];
 
-  // 3-IN-1 MASTER SHARE: Captures the card (QR + ID + Link) AND shares the text message
+  // 3-IN-1 MASTER SHARE: Captures the card (QR + ID + Link) and shares it.
   const handleShareAllInOne = async () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     if (!shareId || isSharingImage) return;
 
-    const message =
-      `🙏 *You're Invited to "${service.name}"*\n` +
-      `📅 Date: ${formattedDate}\n\n` +
-      `🔑 *SERVICE ID:* ${shareId}\n\n` +
-      `📲 *Click to Open Directly in App:*\n` +
-      `https://adventisttamil.app/join?id=${shareId}\n\n` +
-      `📥 *Don't have the app? Download on Play Store:*\n` +
-      `https://play.google.com/store/apps/details?id=com.adventisttamiltool.adventisttamiltool`;
+    const message = buildServiceShareMessage({
+      name: service?.name,
+      formattedDate,
+      code: shareId,
+    });
 
     setIsSharingImage(true);
     try {
       const uri = await inviteCardRef.current.capture();
-      // Share both the QR image and the text message together
-      await Share.share(
-        {
-          title: `Invite - ${service.name}`,
-          message: message,
-          url: uri,
-        },
-        {
-          dialogTitle: `Invite - ${service.name}`,
-        }
-      );
+      const canShareImage = await Sharing.isAvailableAsync();
+      if (canShareImage) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          dialogTitle: `Invite - ${service?.name || 'Worship Service'}`,
+        });
+      } else {
+        await Share.share({
+          title: `Invite - ${service?.name || 'Worship Service'}`,
+          message,
+        });
+      }
     } catch (error) {
       console.error("SHARE ERROR:", error);
-      Alert.alert("Error", "Could not share the invite.");
+      Alert.alert("Error", "Could not share the invite. Please try again.");
     } finally {
       setIsSharingImage(false);
     }
@@ -225,44 +231,45 @@ export default function ViewService() {
     triggerHaptic();
     if (expandedId === block.id) { setExpandedId(null); return; }
     setExpandedId(block.id);
-    if (fetchedContent[block.id] || (!block.data.number && !block.data.chapter && !block.data.lyrics)) return;
+    const data = block.data || {};
+    if (fetchedContent[block.id] || (!data.number && !data.chapter && !data.lyrics)) return;
 
     setIsLoadingContent(true);
     let content = '';
     
     try {
-      if (block.category === 'song' && block.data.book && (block.data.number || block.data.lyrics)) {
-        if (block.data.lyrics) {
-          content = block.data.lyrics;
+      if (block.category === 'song' && data.book && (data.number || data.lyrics)) {
+        if (data.lyrics) {
+          content = data.lyrics;
         } else {
-          let dbName = block.data.book === 'Zion' ? 'zion.db' : 'Thirumarai.db';
+          let dbName = data.book === 'Zion' ? 'zion.db' : 'Thirumarai.db';
           const sqliteDb = await SQLite.openDatabaseAsync(dbName, undefined, dbDirectoryOption);
           
           const tableRes = await sqliteDb.getAllAsync("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_metadata'");
           const tableName = tableRes && tableRes.length > 0 ? tableRes.find(t => t.name === 'songs' || t.name === 'SongListTable')?.name || tableRes[0].name : 'SongListTable';
           
           let query = '';
-          if (block.data.book === 'Zion') query = `SELECT lyrics FROM "${tableName}" WHERE song_number = ? LIMIT 1`;
-          else if (block.data.book === 'Hope') query = `SELECT lyrics FROM "${tableName}" WHERE Song_number_by_Nambikaiyen_Geethagal = ? LIMIT 1`;
-          else if (block.data.book === 'Old') query = `SELECT lyrics FROM "${tableName}" WHERE song_number = ? LIMIT 1`;
+          if (data.book === 'Zion') query = `SELECT lyrics FROM "${tableName}" WHERE song_number = ? LIMIT 1`;
+          else if (data.book === 'Hope') query = `SELECT lyrics FROM "${tableName}" WHERE Song_number_by_Nambikaiyen_Geethagal = ? LIMIT 1`;
+          else if (data.book === 'Old') query = `SELECT lyrics FROM "${tableName}" WHERE song_number = ? LIMIT 1`;
           
-          const result = await sqliteDb.getAllAsync(query, [block.data.number]);
+          const result = await sqliteDb.getAllAsync(query, [data.number]);
           if (result && result.length > 0) content = result[0].lyrics; else content = "Lyrics not found.";
           await sqliteDb.closeAsync().catch(() => {});
         }
       } 
-      else if ((block.category === 'bible' || block.category === 'tithe') && block.data.book && block.data.chapter && block.data.verse) {
-        const isEnglishBible = /^[0-9a-zA-Z\s]+$/.test(block.data.book);
+      else if ((block.category === 'bible' || block.category === 'tithe') && data.book && data.chapter && data.verse) {
+        const isEnglishBible = /^[0-9a-zA-Z\s]+$/.test(data.book);
         const dbName = isEnglishBible ? 'KJV.db' : 'TAMIL.db';
 
-        const bookObj = booksData.find(b => b.name_ta === block.data.book || b.name_en === block.data.book);
+        const bookObj = booksData.find(b => b.name_ta === data.book || b.name_en === data.book);
         if (bookObj) {
           const sqliteDb = await SQLite.openDatabaseAsync(dbName, undefined, dbDirectoryOption);
           const tableRes = await sqliteDb.getAllAsync("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_metadata'");
           
           if (tableRes && tableRes.length > 0) {
             const query = `SELECT text FROM "${tableRes[0].name}" WHERE book_id = ? AND chapter = ? AND verse = ? LIMIT 1`;
-            const result = await sqliteDb.getAllAsync(query, [bookObj.id, parseInt(block.data.chapter), parseInt(block.data.verse)]);
+            const result = await sqliteDb.getAllAsync(query, [bookObj.id, parseInt(data.chapter), parseInt(data.verse)]);
             if (result && result.length > 0) content = result[0].text; else content = "Verse not found.";
           }
           await sqliteDb.closeAsync().catch(() => {});
@@ -309,7 +316,7 @@ export default function ViewService() {
           </View>
 
           <View style={styles.agendaContainer}>
-            {service.agenda.map((block, index) => {
+            {agenda.map((block, index) => {
               const isExpanded = expandedId === block.id;
               return (
                 <View key={block.id} style={[styles.blockWrapper, { backgroundColor: colors.card, borderColor: isExpanded ? colors.primary : colors.border }]}>

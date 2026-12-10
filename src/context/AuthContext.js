@@ -10,10 +10,13 @@ import {
   pushProfileToCloud,
   registerDevicePushToken,
 } from '../utils/CloudSyncService';
+import {
+  AUTH_MODE_KEY,
+  LAST_SIGNIN_PROMPT_KEY,
+  getAuthEntryState,
+} from '../utils/authPromptHelper';
 
 const AuthContext = createContext(null);
-
-const AUTH_MODE_KEY = '@auth_mode';
 
 function getGoogleSigninModule() {
   if (isRunningInExpoGo()) return null;
@@ -69,8 +72,7 @@ export function AuthProvider({ children }) {
         if (savedCountryName) {
           setUserCountry({ name: savedCountryName, flag: savedCountryFlag || '🇮🇳' });
         }
-        if (savedMode === 'guest' || (savedName && !savedMode)) {
-          await AsyncStorage.setItem(AUTH_MODE_KEY, 'guest');
+        if (savedMode === 'guest') {
           setAuthMode('guest');
         }
       } catch (e) {
@@ -191,6 +193,7 @@ export function AuthProvider({ children }) {
     const cleanName = (name || '').trim();
     if (!cleanName) return false;
     await AsyncStorage.setItem(AUTH_MODE_KEY, 'guest');
+    await AsyncStorage.setItem(LAST_SIGNIN_PROMPT_KEY, String(Date.now()));
     await AsyncStorage.setItem('@user_name', cleanName);
     if (country?.name) {
       await AsyncStorage.setItem('@user_country_name', country.name);
@@ -201,6 +204,11 @@ export function AuthProvider({ children }) {
     setAuthMode('guest');
     return true;
   }, []);
+
+  const continueExistingAsGuest = useCallback(async () => {
+    const fallbackName = (userName || '').trim() || (await AsyncStorage.getItem('@user_name')) || 'Friend';
+    return continueAsGuest(fallbackName, userCountry);
+  }, [userName, userCountry, continueAsGuest]);
 
   const updateUserName = useCallback(async (newName) => {
     const cleanName = (newName || '').trim();
@@ -240,6 +248,7 @@ export function AuthProvider({ children }) {
       }
       await signOut(auth);
       await AsyncStorage.setItem(AUTH_MODE_KEY, 'guest');
+      await AsyncStorage.setItem(LAST_SIGNIN_PROMPT_KEY, String(Date.now()));
       setFirebaseUser(null);
       setAuthMode('guest');
     } catch (e) {
@@ -249,7 +258,11 @@ export function AuthProvider({ children }) {
 
   const userEmail = firebaseUser?.email || '';
   const isAdmin = authMode === 'google' && isAdminEmail(userEmail);
-  const needsOnboarding = isAuthReady && !userName && authMode !== 'google';
+  const { needsOnboarding, needsUpgradeChoice } = getAuthEntryState({
+    isAuthReady,
+    userName,
+    authMode,
+  });
 
   return (
     <AuthContext.Provider
@@ -263,8 +276,10 @@ export function AuthProvider({ children }) {
         isAdmin,
         isSigningIn,
         needsOnboarding,
+        needsUpgradeChoice,
         signInWithGoogle,
         continueAsGuest,
+        continueExistingAsGuest,
         updateUserName,
         updateUserCountry,
         signOutGoogle,

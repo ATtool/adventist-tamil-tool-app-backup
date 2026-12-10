@@ -28,6 +28,13 @@ import {
   getInstantThumbnailFromUrl,
   fetchVideoMetadata,
 } from '../utils/videoLinkHelper';
+import {
+  HOME_ORDER_ZOOM_FIRST,
+  HOME_ORDER_VIDEOS_FIRST,
+  isHomeLayoutEntry,
+  saveHomeOrder,
+  subscribeHomeOrder,
+} from '../utils/homeLayoutHelper';
 
 const TARGET_SCREENS = [
   { label: 'Today\'s Manna', value: 'TodaysManna' },
@@ -38,6 +45,21 @@ const TARGET_SCREENS = [
   { label: 'Study', value: 'Study' },
   { label: 'Books', value: 'Books' },
 ];
+
+const HOME_SECTION_META = {
+  zoom: {
+    key: 'zoom',
+    label: 'Zoom Meetings',
+    tamil: 'Zoom கூட்டங்கள்',
+    icon: 'videocam',
+  },
+  videos: {
+    key: 'videos',
+    label: 'Watch Videos',
+    tamil: 'வீடியோக்கள்',
+    icon: 'logo-youtube',
+  },
+};
 
 function extractZoomDetailsFromUrl(url) {
   const cleanUrl = String(url || '').trim();
@@ -133,6 +155,8 @@ export default function AdminPanelScreen() {
   const { isAdmin, userEmail } = useAuth();
 
   const [activeTab, setActiveTab] = useState('meetings'); // 'meetings' | 'videos' | 'notifications'
+  const [homeOrder, setHomeOrder] = useState(HOME_ORDER_ZOOM_FIRST);
+  const [savingHomeOrder, setSavingHomeOrder] = useState(false);
   const [imgbbKey, setImgbbKey] = useState('');
   const [editingKey, setEditingKey] = useState(false);
   const [tempKeyInput, setTempKeyInput] = useState('');
@@ -197,6 +221,10 @@ export default function AdminPanelScreen() {
       setTempKeyInput(val);
     });
 
+    const unsubHomeOrder = subscribeHomeOrder(setHomeOrder, (error) => {
+      console.warn('Home section order fetch error:', error);
+    });
+
     const meetingsRef = ref(db, 'zoomMeetings');
     const unsubMeetings = onValue(meetingsRef, (snap) => {
       const val = snap.exists() ? snap.val() : {};
@@ -204,6 +232,7 @@ export default function AdminPanelScreen() {
       const active = [];
       Object.entries(val || {}).forEach(([id, item]) => {
         if (!item) return;
+        if (isHomeLayoutEntry(id, item)) return;
         if (Number(item.endTime) <= now) {
           // Auto-cleanup expired meeting from Firebase RTDB
           remove(ref(db, `zoomMeetings/${id}`)).catch(() => {});
@@ -243,6 +272,7 @@ export default function AdminPanelScreen() {
 
     return () => {
       unsubKey();
+      unsubHomeOrder();
       unsubMeetings();
       unsubVideos();
       unsubNotifs();
@@ -281,6 +311,38 @@ export default function AdminPanelScreen() {
       Alert.alert('Error', e?.message || 'Could not save ImgBB key. Check Firebase Rules.');
     } finally {
       setSavingKey(false);
+    }
+  };
+
+  const handleMoveHomeSection = async (index, direction) => {
+    if (savingHomeOrder) return;
+    const target = index + direction;
+    if (target < 0 || target > 1) return;
+
+    const current =
+      homeOrder === HOME_ORDER_VIDEOS_FIRST
+        ? [HOME_SECTION_META.videos, HOME_SECTION_META.zoom]
+        : [HOME_SECTION_META.zoom, HOME_SECTION_META.videos];
+    const next = [...current];
+    [next[index], next[target]] = [next[target], next[index]];
+
+    const nextOrder =
+      next[0].key === 'zoom' ? HOME_ORDER_ZOOM_FIRST : HOME_ORDER_VIDEOS_FIRST;
+    if (nextOrder === homeOrder) return;
+
+    const previousOrder = homeOrder;
+    setSavingHomeOrder(true);
+    setHomeOrder(nextOrder);
+    try {
+      await saveHomeOrder(nextOrder);
+    } catch (e) {
+      setHomeOrder(previousOrder);
+      Alert.alert(
+        'Could Not Save Order',
+        e?.message || 'Please check your internet connection and Firebase permissions.'
+      );
+    } finally {
+      setSavingHomeOrder(false);
     }
   };
 
@@ -687,6 +749,11 @@ export default function AdminPanelScreen() {
     ]);
   };
 
+  const orderedHomeSections =
+    homeOrder === HOME_ORDER_VIDEOS_FIRST
+      ? [HOME_SECTION_META.videos, HOME_SECTION_META.zoom]
+      : [HOME_SECTION_META.zoom, HOME_SECTION_META.videos];
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <LinearGradient
@@ -762,6 +829,84 @@ export default function AdminPanelScreen() {
                 </TouchableOpacity>
               </View>
             )}
+          </View>
+
+          {/* Home Screen Section Order */}
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={[styles.orderHeaderIcon, { backgroundColor: colors.glow }]}>
+                <Ionicons name="swap-vertical" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <MixedText style={{ color: colors.text, fontWeight: 'bold', fontSize: typography.title.fontSize }}>
+                  Home Screen Order
+                </MixedText>
+                <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2 }}>
+                  Choose which section appears first on the Home screen.
+                </MixedText>
+                <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, marginTop: 2, fontFamily: 'Tamil003' }}>
+                  எந்தப் பகுதி முதலில் தெரிய வேண்டும் என்பதைத் தேர்வு செய்யுங்கள்.
+                </MixedText>
+              </View>
+              {savingHomeOrder && <ActivityIndicator size="small" color={colors.primary} />}
+            </View>
+
+            {orderedHomeSections.map((item, index) => (
+              <View
+                key={item.key}
+                style={[
+                  styles.orderRow,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)',
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.orderIndexBadge,
+                    { backgroundColor: index === 0 ? colors.primary : colors.glow },
+                  ]}
+                >
+                  <MixedText
+                    style={{
+                      color: index === 0 ? (isDark ? '#000' : '#FFF') : colors.primary,
+                      fontSize: 11,
+                      fontWeight: 'bold',
+                    }}
+                  >
+                    {index + 1}
+                  </MixedText>
+                </View>
+                <Ionicons name={item.icon} size={18} color={colors.primary} style={{ marginLeft: 10 }} />
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <MixedText style={{ color: colors.text, fontWeight: 'bold', fontSize: typography.body.fontSize }}>
+                    {item.label}
+                  </MixedText>
+                  <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize, fontFamily: 'Tamil003' }}>
+                    {item.tamil}
+                  </MixedText>
+                </View>
+                <TouchableOpacity
+                  onPress={() => handleMoveHomeSection(index, -1)}
+                  disabled={index === 0 || savingHomeOrder}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Move ${item.label} up`}
+                  style={[styles.orderArrowBtn, { borderColor: colors.border, opacity: index === 0 ? 0.3 : 1 }]}
+                >
+                  <Ionicons name="arrow-up" size={16} color={colors.primary} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handleMoveHomeSection(index, 1)}
+                  disabled={index === 1 || savingHomeOrder}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Move ${item.label} down`}
+                  style={[styles.orderArrowBtn, { borderColor: colors.border, marginLeft: 6, opacity: index === 1 ? 0.3 : 1 }]}
+                >
+                  <Ionicons name="arrow-down" size={16} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
 
           {/* Segmented Tabs */}
@@ -1616,5 +1761,35 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  orderHeaderIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 10,
+    marginTop: 10,
+  },
+  orderIndexBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderArrowBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

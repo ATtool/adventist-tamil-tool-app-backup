@@ -106,9 +106,21 @@ async function installDatabase(dbName) {
   }
 }
 
+// Screens that live inside the bottom tab navigator. Navigating to them
+// directly from the root throws, because React Navigation only knows
+// "MainTabs" at the root level.
+const TAB_SCREENS = ['Home', 'Songs', 'Bible', 'Study', 'Books'];
+
+// Notification payloads that do not map to a registered screen.
+// "Updates" opens the All Updates modal on Home, which HomeScreen handles
+// from the notification response itself.
+const SCREEN_ALIASES = { Updates: 'Home' };
+
 async function navigateFromNotification(response) {
-  const screen = response?.notification?.request?.content?.data?.screen;
-  if (!screen) return;
+  const rawScreen = response?.notification?.request?.content?.data?.screen;
+  if (!rawScreen) return;
+
+  const screen = SCREEN_ALIASES[rawScreen] || rawScreen;
 
   let attempts = 0;
   while (!navigationRef.isReady() && attempts < 25) {
@@ -116,8 +128,17 @@ async function navigateFromNotification(response) {
     attempts++;
   }
 
-  if (navigationRef.isReady()) {
-    navigationRef.navigate(screen);
+  if (!navigationRef.isReady()) return;
+
+  try {
+    if (TAB_SCREENS.includes(screen)) {
+      navigationRef.navigate('MainTabs', { screen });
+    } else {
+      navigationRef.navigate(screen);
+    }
+  } catch (error) {
+    // Never let a stale notification payload crash the app.
+    console.warn('Notification navigation failed:', rawScreen, error);
   }
 }
 

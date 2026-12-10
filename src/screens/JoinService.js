@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
 import { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator, BackHandler } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, TextInput, Alert, ActivityIndicator, BackHandler, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
@@ -8,10 +8,12 @@ import { useSettings } from '../context/SettingsContext';
 import { CameraView, useCameraPermissions, scanFromURLAsync } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
-
-// Firebase Imports
-import { ref, get, child } from "firebase/database";
-import { db } from "../../firebaseSetup"; // Going up two folders to find the setup file
+import {
+  extractServiceCode,
+  fetchSharedService,
+  isValidServiceCode,
+  normalizeSharedService,
+} from '../utils/serviceShareHelper';
 
 // --- ACCENT PALETTE FOR THE 3 OPTION CARDS ---
 const ACCENT_SCAN = '#3F8CFF';
@@ -46,40 +48,46 @@ export default function JoinService() {
     if (!dataString) return;
     setIsProcessing(true);
     try {
-      let raw = String(dataString).trim();
-      let extractedId = '';
-
-      // 1. Check if it contains 'id=' (from deep link or URL)
-      const idMatch = raw.match(/[?&]id=([a-zA-Z0-9]{6})/i);
-      if (idMatch && idMatch[1]) {
-        extractedId = idMatch[1].toUpperCase();
-      } else {
-        // 2. Otherwise clean alphanumeric characters (6-char ID)
-        extractedId = raw.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      const extractedId = extractServiceCode(dataString);
+      if (!extractedId || !isValidServiceCode(extractedId)) {
+        throw new Error("INVALID_ID");
       }
 
-      // Fetch from Firebase Realtime Database
-      const dbRef = ref(db);
-      const snapshot = await get(child(dbRef, `services/${extractedId}`));
-
-      if (snapshot.exists()) {
-        const serviceData = snapshot.val();
-        triggerHaptic(Haptics.ImpactFeedbackStyle.Success);
-        setIsProcessing(false);
-        
-        // Use .navigate instead of .replace for Tab Navigators!
-        navigation.navigate('ViewService', { service: serviceData });
-      } else {
-        throw new Error("ID not found in cloud database.");
+      // Read exactly one service node: services/<ID> (public child read).
+      const serviceData = await fetchSharedService(extractedId);
+      if (!serviceData) {
+        throw new Error("NOT_FOUND");
       }
 
+      const service = normalizeSharedService(serviceData, extractedId);
+      triggerHaptic(Haptics.ImpactFeedbackStyle.Success);
+      setIsProcessing(false);
+
+      // Use .navigate instead of .replace for Tab Navigators!
+      navigation.navigate('ViewService', { service });
     } catch (error) {
       setIsProcessing(false);
       setScanned(false);
       triggerHaptic(Haptics.ImpactFeedbackStyle.Error);
-      
-      console.error("FIREBASE ERROR DETAILED:", error); 
-      Alert.alert("Invalid Invitation", "This link or QR Code has expired or is invalid.");
+
+      console.error("FIREBASE ERROR DETAILED:", error);
+
+      if (error?.message === 'NOT_FOUND') {
+        Alert.alert(
+          "Service Not Found",
+          "No service was found with this ID. Please ask the sender for a new Service ID or QR code."
+        );
+      } else if (error?.message === 'INVALID_ID') {
+        Alert.alert(
+          "Invalid Service ID",
+          "Enter a valid Service ID, or scan the QR code / open the invite link again."
+        );
+      } else {
+        Alert.alert(
+          "Could Not Load Service",
+          "Please check your internet connection and try again."
+        );
+      }
     }
   };
 
@@ -98,10 +106,15 @@ export default function JoinService() {
   const handlePickFromGallery = async () => {
     triggerHaptic();
     try {
-      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permissionResult.granted) {
-        Alert.alert("Permission Needed", "We need access to your photos to scan a QR code from an image.");
-        return;
+      // Android uses the system photo picker, which does not need the
+      // READ_MEDIA_IMAGES permission (and that permission is blocked in
+      // app.json for Play Store compliance). Only iOS needs an explicit ask.
+      if (Platform.OS === 'ios') {
+        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permissionResult.granted) {
+          Alert.alert("Permission Needed", "We need access to your photos to scan a QR code from an image.");
+          return;
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({

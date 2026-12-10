@@ -165,6 +165,139 @@ function VideoCard({ video, now, colors, isDark, typography, hapticsEnabled, onE
   );
 }
 
+function PromotionCard({ colors, isDark, typography, hapticsEnabled, onContact }) {
+  const [expanded, setExpanded] = useState(false);
+  const [detailsHeight, setDetailsHeight] = useState(0);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  const toggleExpanded = () => {
+    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const next = !expanded;
+    setExpanded(next);
+    Animated.spring(progress, {
+      toValue: next ? 1 : 0,
+      friction: 9,
+      tension: 75,
+      useNativeDriver: false,
+    }).start();
+  };
+
+  const animatedHeight = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, Math.max(detailsHeight, 1)],
+  });
+  const animatedOpacity = progress.interpolate({
+    inputRange: [0, 0.35, 1],
+    outputRange: [0, 0, 1],
+  });
+  const animatedTranslateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-10, 0],
+  });
+  const chevronRotation = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  });
+
+  return (
+    <View
+      style={[
+        styles.promoCard,
+        {
+          backgroundColor: isDark ? 'rgba(0, 240, 255, 0.06)' : 'rgba(0, 119, 230, 0.06)',
+          borderColor: isDark ? 'rgba(0, 240, 255, 0.25)' : 'rgba(0, 119, 230, 0.22)',
+        },
+      ]}
+    >
+      <TouchableOpacity
+        style={styles.promoHeaderRow}
+        onPress={toggleExpanded}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={
+          expanded ? 'Hide free promotion details' : 'Show free promotion details'
+        }
+      >
+        <Ionicons name="sparkles-outline" size={17} color={colors.primary} style={{ marginRight: 7 }} />
+        <MixedText
+          numberOfLines={1}
+          style={[styles.promoTitle, { color: colors.primary, fontSize: typography.subtext.fontSize, fontWeight: 'bold' }]}
+        >
+          100% Free Christian Ministry Promotion
+        </MixedText>
+        <View style={[styles.promoReadMore, { backgroundColor: colors.glow }]}>
+          <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, fontWeight: 'bold' }}>
+            {expanded ? 'Show Less' : 'Read More'}
+          </MixedText>
+          <Animated.View style={{ transform: [{ rotate: chevronRotation }], marginLeft: 3 }}>
+            <Ionicons name="chevron-down" size={13} color={colors.primary} />
+          </Animated.View>
+        </View>
+      </TouchableOpacity>
+
+      <Animated.View
+        pointerEvents={expanded ? 'auto' : 'none'}
+        style={{
+          maxHeight: animatedHeight,
+          opacity: animatedOpacity,
+          overflow: 'hidden',
+        }}
+      >
+        <Animated.View
+          onLayout={(e) => setDetailsHeight(e.nativeEvent.layout.height)}
+          style={{ transform: [{ translateY: animatedTranslateY }] }}
+        >
+          <MixedText
+            style={{
+              color: colors.subtext,
+              fontSize: typography.subtext.fontSize,
+              lineHeight: typography.subtext.fontSize + 6,
+              marginTop: 8,
+              textAlign: 'center',
+            }}
+          >
+            Would you like to share your Christian Zoom meetings, gospel messages, or ministry videos here at zero cost? Every Christian promotion is completely free!{' '}
+            <MixedText
+              onPress={onContact}
+              style={{
+                color: colors.primary,
+                fontWeight: 'bold',
+                textDecorationLine: 'underline',
+              }}
+            >
+              Contact Us
+            </MixedText>
+          </MixedText>
+
+          <MixedText
+            style={{
+              color: colors.subtext,
+              fontSize: typography.caption.fontSize + 1,
+              fontFamily: 'Tamil003',
+              marginTop: 6,
+              textAlign: 'center',
+              lineHeight: typography.caption.fontSize + 8,
+            }}
+          >
+            கிறிஸ்தவ Zoom கூட்டங்கள் மற்றும் நற்செய்தி வீடியோக்களை எந்தக் கட்டணமும் இன்றி இலவசமாகப் பகிர{' '}
+            <MixedText
+              onPress={onContact}
+              style={{
+                color: colors.primary,
+                fontFamily: 'Tamil003',
+                textDecorationLine: 'underline',
+              }}
+            >
+              எங்களைத் தொடர்பு கொள்ளவும்
+            </MixedText>
+          </MixedText>
+        </Animated.View>
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function VideoPromotionsSection() {
   const { colors, isDark, typography, hapticsEnabled } = useSettings();
   const [videos, setVideos] = useState([]);
@@ -284,68 +417,14 @@ export default function VideoPromotionsSection() {
         ))
       )}
 
-      {/* Free Christian Promotion Note (Contact Us hyperlink — email not shown visibly) */}
-      <View
-        style={[
-          styles.promoCard,
-          {
-            backgroundColor: isDark ? 'rgba(0, 240, 255, 0.06)' : 'rgba(0, 119, 230, 0.06)',
-            borderColor: isDark ? 'rgba(0, 240, 255, 0.25)' : 'rgba(0, 119, 230, 0.22)',
-          },
-        ]}
-      >
-        <View style={styles.promoHeaderRow}>
-          <Ionicons name="sparkles-outline" size={17} color={colors.primary} style={{ marginRight: 6 }} />
-          <MixedText style={{ color: colors.primary, fontSize: typography.subtext.fontSize, fontWeight: 'bold' }}>
-            100% Free Christian Ministry Promotion
-          </MixedText>
-        </View>
-
-        <MixedText
-          style={{
-            color: colors.subtext,
-            fontSize: typography.subtext.fontSize,
-            lineHeight: typography.subtext.fontSize + 6,
-            marginTop: 6,
-            textAlign: 'center',
-          }}
-        >
-          Would you like to share your Christian Zoom meetings, gospel messages, or ministry videos here at zero cost? Every Christian promotion is completely free!{' '}
-          <MixedText
-            onPress={handleContactPromotion}
-            style={{
-              color: colors.primary,
-              fontWeight: 'bold',
-              textDecorationLine: 'underline',
-            }}
-          >
-            Contact Us
-          </MixedText>
-        </MixedText>
-
-        <MixedText
-          style={{
-            color: colors.subtext,
-            fontSize: typography.caption.fontSize + 1,
-            fontFamily: 'Tamil003',
-            marginTop: 6,
-            textAlign: 'center',
-            lineHeight: typography.caption.fontSize + 8,
-          }}
-        >
-          கிறிஸ்தவ Zoom கூட்டங்கள் மற்றும் நற்செய்தி வீடியோக்களை எந்தக் கட்டணமும் இன்றி இலவசமாகப் பகிர{' '}
-          <MixedText
-            onPress={handleContactPromotion}
-            style={{
-              color: colors.primary,
-              fontFamily: 'Tamil003',
-              textDecorationLine: 'underline',
-            }}
-          >
-            எங்களைத் தொடர்பு கொள்ளவும்
-          </MixedText>
-        </MixedText>
-      </View>
+      {/* Free Christian Promotion Note (collapsed by default, expands with animation) */}
+      <PromotionCard
+        colors={colors}
+        isDark={isDark}
+        typography={typography}
+        hapticsEnabled={hapticsEnabled}
+        onContact={handleContactPromotion}
+      />
     </View>
   );
 }
@@ -456,13 +535,23 @@ const styles = StyleSheet.create({
     marginTop: 6,
     borderRadius: 18,
     borderWidth: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
   promoHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+  },
+  promoTitle: {
+    flex: 1,
+    flexShrink: 1,
+  },
+  promoReadMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 10,
+    marginLeft: 8,
   },
 });

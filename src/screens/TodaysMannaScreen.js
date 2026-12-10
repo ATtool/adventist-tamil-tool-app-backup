@@ -26,12 +26,20 @@ export default function TodaysMannaScreen() {
   const [readerFontSize, setReaderFontSize] = useState(appFontSize);
 
   useEffect(() => {
+    const goHome = () => {
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation.navigate('MainTabs', { screen: 'Home' });
+      }
+    };
+
     const backAction = () => {
       if (showFontSettings) {
         setShowFontSettings(false);
         return true; 
       }
-      navigation.navigate('Home');
+      goHome();
       return true; 
     };
 

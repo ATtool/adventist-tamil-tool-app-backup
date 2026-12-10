@@ -10,9 +10,11 @@ import * as Sharing from 'expo-sharing';
 import ViewShot from 'react-native-view-shot';
 import QRCode from 'react-native-qrcode-svg';
 import { useSettings } from '../context/SettingsContext';
-
-import { ref, set } from "firebase/database";
-import { db } from "../../firebaseSetup";
+import {
+  buildServiceShareMessage,
+  generateServiceCode,
+  uploadServiceToCloud,
+} from '../utils/serviceShareHelper';
 
 const formatServiceDate = (date) => {
   return new Date(date).toLocaleDateString('en-US', {
@@ -113,12 +115,10 @@ export default function SavedServices() {
 
     try {
       // Reuse existing 6-char shareId if already generated, or create a new one
-      const code = item.shareId || Math.random().toString(36).substring(2, 8).toUpperCase();
+      const code = item.shareId || generateServiceCode();
       const updatedItem = { ...item, shareId: code };
 
-      // Clean undefined fields and upload to Firebase
-      const sanitizedService = JSON.parse(JSON.stringify(updatedItem));
-      await set(ref(db, 'services/' + code), sanitizedService);
+      await uploadServiceToCloud(updatedItem, code);
 
       setShareId(code);
 
@@ -128,25 +128,28 @@ export default function SavedServices() {
       await AsyncStorage.setItem('@saved_services', JSON.stringify(updatedList));
     } catch (error) {
       console.error("FIREBASE UPLOAD ERROR:", error);
-      Alert.alert("Connection Error", "Please check your internet connection to share this service.");
-      setShowInviteModal(false);
+      if (item.shareId) {
+        // Existing invite IDs still open the last synced cloud copy offline.
+        setShareId(item.shareId);
+        Alert.alert(
+          "Offline",
+          "Showing the last saved invite. Reconnect to sync any recent changes."
+        );
+      } else {
+        Alert.alert("Connection Error", "Please check your internet connection to share this service.");
+        setShowInviteModal(false);
+      }
     } finally {
       setIsUploading(false);
     }
   };
 
   const buildShareMessage = (srv, code) => {
-    const formatted = srv ? formatServiceDate(srv.date) : '';
-    return (
-      `🙏 *You're Invited to "${srv?.name || 'Worship Service'}"*\n` +
-      `📅 Date: ${formatted}\n\n` +
-      `🔑 *SERVICE ID:* ${code}\n\n` +
-      `📲 *Open Directly in App:*\n` +
-      `adventisttamil://join?id=${code}\n\n` +
-      `(Copy this message or enter ID *${code}* in Adventist Tamil Tool -> Join Service)\n\n` +
-      `📥 *Don't have the app? Download on Play Store:*\n` +
-      `https://play.google.com/store/apps/details?id=com.adventisttamiltool.adventisttamiltool`
-    );
+    return buildServiceShareMessage({
+      name: srv?.name || 'Worship Service',
+      formattedDate: srv ? formatServiceDate(srv.date) : '',
+      code,
+    });
   };
 
   // Option 1: Share Link + ID + Play Store as Text

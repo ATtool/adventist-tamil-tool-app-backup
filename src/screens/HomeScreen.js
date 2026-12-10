@@ -18,6 +18,16 @@ import { db } from '../../firebaseSetup';
 import InAppBrowser from '../components/InAppBrowser';
 import ZoomMeetingsSection from '../components/ZoomMeetingsSection';
 import VideoPromotionsSection from '../components/VideoPromotionsSection';
+import {
+  LAST_SIGNIN_PROMPT_KEY,
+  isWeeklySignInPromptDue,
+} from '../utils/authPromptHelper';
+import {
+  DEFAULT_HOME_ORDER,
+  HOME_ORDER_VIDEOS_FIRST,
+  loadCachedHomeOrder,
+  subscribeHomeOrder,
+} from '../utils/homeLayoutHelper';
 
 import appConfig from '../../app.json'; 
 
@@ -48,15 +58,19 @@ export default function HomeScreen() {
   const { isDark, colors, hapticsEnabled, typography, toggleTheme, resolvedFonts } = useSettings();
   const {
     isAuthReady,
+    authMode,
     needsOnboarding,
+    needsUpgradeChoice,
     userName,
     isAdmin,
     isSigningIn,
     signInWithGoogle,
     continueAsGuest,
+    continueExistingAsGuest,
   } = useAuth();
   const isChecking = !isAuthReady;
   const showOnboarding = needsOnboarding;
+  const showUpgradePrompt = needsUpgradeChoice;
   const [showCountryPicker, setShowCountryPicker] = useState(false);
   
   const [isMenuOpen, setIsMenuOpen] = useState(false); 
@@ -82,7 +96,18 @@ export default function HomeScreen() {
   const [isUpdatesTamil, setIsUpdatesTamil] = useState(false);
   const [showAllUpdates, setShowAllUpdates] = useState(false);
   const [showStorePopup, setShowStorePopup] = useState(false);
+  const [showWeeklySignInPopup, setShowWeeklySignInPopup] = useState(false);
   const [selectedUpdate, setSelectedUpdate] = useState(null);
+  const [homeSectionOrder, setHomeSectionOrder] = useState(DEFAULT_HOME_ORDER);
+
+  const overlayOpenRef = useRef(false);
+  overlayOpenRef.current =
+    showStorePopup ||
+    showAllUpdates ||
+    showMeetingMenu ||
+    showSabbathOptions ||
+    isMenuOpen ||
+    showWeeklySignInPopup;
   
   const [, setLastSeenUpdateId] = useState(null);
   const [, setDismissedForcedVersion] = useState(null);
@@ -122,6 +147,11 @@ export default function HomeScreen() {
     const unsubUpdates = subscribeToAdminUpdates();
     checkReadStatus();
     setupDailyNotification();
+
+    loadCachedHomeOrder().then(setHomeSectionOrder).catch(() => {});
+    const unsubHomeOrder = subscribeHomeOrder(setHomeSectionOrder, (error) => {
+      console.warn('Home section order fetch error:', error);
+    });
     
     const date = new Date();
     setCurrentDateStr(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
@@ -189,14 +219,15 @@ export default function HomeScreen() {
 
     return () => {
       if (typeof unsubUpdates === 'function') unsubUpdates();
+      if (typeof unsubHomeOrder === 'function') unsubHomeOrder();
     };
   }, []);
 
   useEffect(() => {
-    if (isAuthReady && !needsOnboarding) {
+    if (isAuthReady && !needsOnboarding && !needsUpgradeChoice) {
       startHomeAnimations();
     }
-  }, [isAuthReady, needsOnboarding]);
+  }, [isAuthReady, needsOnboarding, needsUpgradeChoice]);
 
   // Keep the greeting correct when the time of day changes, when returning to
   // the screen, and when the app comes back from the background.
@@ -291,9 +322,9 @@ export default function HomeScreen() {
     }
   }, [showSabbathOptions]);
 
-  // Play a nice staggered welcome animation when the onboarding screen appears
+  // Play a nice staggered welcome animation when onboarding or post-update sign-in choice appears
   useEffect(() => {
-    if (showOnboarding) {
+    if (showOnboarding || showUpgradePrompt) {
       onboardIconAnim.setValue(0);
       onboardTitleAnim.setValue(0);
       onboardFormAnim.setValue(0);
@@ -306,7 +337,7 @@ export default function HomeScreen() {
         Animated.timing(onboardButtonAnim, { toValue: 1, duration: 550, easing: Easing.out(Easing.exp), useNativeDriver: true }),
       ]).start();
     }
-  }, [showOnboarding]);
+  }, [showOnboarding, showUpgradePrompt]);
 
   // Smoothly highlight the Name input border/glow when it is focused
   useEffect(() => {
@@ -382,8 +413,8 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       checkReadStatus();
-      
-      if (!isChecking && !showOnboarding && userName) {
+
+      if (!isChecking && !showOnboarding && !showUpgradePrompt && userName) {
         cardScales.forEach(anim => anim.setValue(0.8));
         cardOpacities.forEach(anim => anim.setValue(0));
 
@@ -396,7 +427,40 @@ export default function HomeScreen() {
 
         Animated.stagger(120, animations).start();
       }
-    }, [isChecking, showOnboarding, userName])
+
+      if (!isAuthReady || authMode !== 'guest' || showOnboarding || showUpgradePrompt) {
+        return undefined;
+      }
+
+      let cancelled = false;
+      const timer = setTimeout(async () => {
+        try {
+          const lastPromptAt = await AsyncStorage.getItem(LAST_SIGNIN_PROMPT_KEY);
+          if (cancelled || overlayOpenRef.current) return;
+          if (
+            isWeeklySignInPromptDue({
+              isAuthReady,
+              authMode,
+              needsOnboarding: showOnboarding,
+              needsUpgradeChoice: showUpgradePrompt,
+              lastPromptAt,
+            })
+          ) {
+            await AsyncStorage.setItem(LAST_SIGNIN_PROMPT_KEY, String(Date.now()));
+            if (!cancelled && !overlayOpenRef.current) {
+              setShowWeeklySignInPopup(true);
+            }
+          }
+        } catch (e) {
+          console.warn('Weekly sign-in prompt check failed:', e);
+        }
+      }, 450);
+
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
+    }, [isChecking, isAuthReady, authMode, showOnboarding, showUpgradePrompt, userName])
   );
 
   const processUpdateList = async (updateList) => {
@@ -553,6 +617,25 @@ export default function HomeScreen() {
     }
   };
 
+  const handleUpgradeContinueGuest = async () => {
+    try {
+      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await continueExistingAsGuest();
+      setupDailyNotification();
+      startHomeAnimations();
+    } catch (error) {
+      console.warn(error);
+    }
+  };
+
+  const handleWeeklySignIn = async () => {
+    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await signInWithGoogle();
+    if (res?.success) {
+      setShowWeeklySignInPopup(false);
+    }
+  };
+
   const isTamilText = (text) => /[\u0B80-\u0BFF]/.test(text);
 
   const navigateFromMenu = (screenName) => {
@@ -602,6 +685,17 @@ export default function HomeScreen() {
       </View>
     );
   };
+
+  const orderedHomeSections =
+    homeSectionOrder === HOME_ORDER_VIDEOS_FIRST
+      ? [
+          <VideoPromotionsSection key="home-videos" />,
+          <ZoomMeetingsSection key="home-zoom" />,
+        ]
+      : [
+          <ZoomMeetingsSection key="home-zoom" />,
+          <VideoPromotionsSection key="home-videos" />,
+        ];
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -691,8 +785,7 @@ export default function HomeScreen() {
             </AnimatedTouchableOpacity>
           </View>
 
-          <ZoomMeetingsSection />
-          <VideoPromotionsSection />
+          {orderedHomeSections}
         </Animated.ScrollView>
       </SafeAreaView>
 
@@ -777,6 +870,53 @@ export default function HomeScreen() {
                 <MixedText style={{ color: isDark ? '#000' : '#FFF', fontWeight: 'bold' }}>Update Now</MixedText>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showWeeklySignInPopup} transparent animationType="fade" onRequestClose={() => setShowWeeklySignInPopup(false)}>
+        <View style={[styles.modalOverlay, { justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.8)' }]}>
+          <View style={[styles.updateAlertBox, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border }]}>
+            <View style={[styles.iconContainer, { backgroundColor: 'rgba(219, 68, 55, 0.12)', alignSelf: 'center', marginBottom: 16 }]}>
+              <Ionicons name="logo-google" size={28} color="#DB4437" />
+            </View>
+            <MixedText style={{ color: colors.text, fontSize: typography.h1.fontSize, fontWeight: 'bold', textAlign: 'center', marginBottom: 8 }}>
+              Sign in with Google
+            </MixedText>
+            <MixedText style={{ color: colors.subtext, fontSize: typography.body.fontSize, textAlign: 'center', marginBottom: 6 }}>
+              Back up and sync your favorites, Bible highlights, and notes safely across devices.
+            </MixedText>
+            <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize, textAlign: 'center', fontFamily: 'Tamil003', marginBottom: 22 }}>
+              உங்கள் பிடித்த பாடல்கள், குறிப்புகள் மற்றும் வசனங்களைப் பாதுகாப்பாக சேமிக்க Google கணக்கில் உள்நுழையுங்கள்.
+            </MixedText>
+
+            <TouchableOpacity
+              onPress={handleWeeklySignIn}
+              disabled={isSigningIn}
+              activeOpacity={0.85}
+              style={[styles.googleOnboardBtn, { backgroundColor: '#FFFFFF', borderColor: colors.border, marginBottom: 10 }]}
+            >
+              {isSigningIn ? (
+                <ActivityIndicator size="small" color="#1F2937" />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={20} color="#DB4437" />
+                  <MixedText style={{ color: '#111827', fontWeight: 'bold', fontSize: typography.body.fontSize, marginLeft: 10 }}>
+                    Sign in with Google
+                  </MixedText>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.guestChoiceBtn, { borderColor: colors.border, paddingVertical: 12 }]}
+              onPress={() => setShowWeeklySignInPopup(false)}
+              disabled={isSigningIn}
+            >
+              <MixedText style={{ color: colors.subtext, fontWeight: '600', fontSize: typography.body.fontSize }}>
+                Later / பிறகு
+              </MixedText>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -1112,9 +1252,9 @@ export default function HomeScreen() {
         </View>
       </Modal>
 
-      <Modal visible={isChecking || showOnboarding} animationType="none" statusBarTranslucent={true} onRequestClose={() => {}}>
+      <Modal visible={isChecking || showOnboarding || showUpgradePrompt} animationType="none" statusBarTranslucent={true} onRequestClose={() => {}}>
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-          {showOnboarding && (
+          {(showOnboarding || showUpgradePrompt) && (
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
               <ScrollView contentContainerStyle={styles.onboardingContainer} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <View style={styles.onboardingHeader}>
@@ -1151,9 +1291,15 @@ export default function HomeScreen() {
                     transform: [{ translateY: onboardTitleAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
                   }}
                 >
-                  <MixedText style={[styles.welcomeText, { color: colors.text, fontSize: typography.h2.fontSize }]}>Welcome to</MixedText>
+                  <MixedText style={[styles.welcomeText, { color: colors.text, fontSize: typography.h2.fontSize }]}>
+                    {showUpgradePrompt ? `Welcome back, ${userName}` : 'Welcome to'}
+                  </MixedText>
                   <MixedText style={[styles.appNameText, { color: colors.primary, fontSize: typography.h1.fontSize + 8 }]}>Adventist Tamil Tool</MixedText>
-                  <MixedText style={[styles.onboardingSub, { color: colors.subtext, fontSize: typography.body.fontSize }]}>Developed by Pr. Kedwik S Majith for Tamil Seventh-Day Adventist community</MixedText>
+                  <MixedText style={[styles.onboardingSub, { color: colors.subtext, fontSize: typography.body.fontSize }]}>
+                    {showUpgradePrompt
+                      ? 'Sign in with Google to safely back up and sync your favorites, highlights, and notes — or continue as guest.'
+                      : 'Developed by Pr. Kedwik S Majith for Tamil Seventh-Day Adventist community'}
+                  </MixedText>
                 </Animated.View>
               </View>
 
@@ -1192,62 +1338,80 @@ export default function HomeScreen() {
                   <View style={[styles.orLine, { backgroundColor: colors.border }]} />
                 </View>
 
-                <MixedText style={[styles.inputLabel, { color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }]}>Enter Your Name (Guest Mode)</MixedText>
-                <Animated.View
-                  style={[
-                    styles.inputWrapper,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: nameInputGlow.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.primary] }),
-                      borderWidth: nameInputGlow.interpolate({ inputRange: [0, 1], outputRange: [1.5, 2] }),
-                    },
-                  ]}
-                >
-                  <Ionicons name="person" size={20} color={nameInputFocused ? colors.primary : colors.subtext} style={{ marginRight: 10 }} />
-                  <TextInput
-                    style={[styles.inputField, { color: colors.text, fontSize: typography.body.fontSize, fontFamily: getInputFontFamily(resolvedFonts) }]}
-                    placeholder="Type Here (e.g. David / தாவீது)"
-                    placeholderTextColor={colors.subtext}
-                    value={tempName}
-                    onChangeText={setTempName}
-                    autoCorrect={false}
-                    onFocus={() => setNameInputFocused(true)}
-                    onBlur={() => setNameInputFocused(false)}
-                    returnKeyType="done"
-                    onSubmitEditing={saveUserData}
-                    blurOnSubmit={true}
-                  />
-                  <TouchableOpacity
-                    style={[styles.inlineSubmitBtn, { backgroundColor: tempName.trim() ? colors.primary : colors.border, opacity: tempName.trim() ? 1 : 0.5 }]}
-                    onPress={saveUserData}
-                    disabled={!tempName.trim()}
-                  >
-                    <Ionicons name="arrow-forward" size={16} color={isDark ? "#000" : "#FFF"} />
-                  </TouchableOpacity>
-                </Animated.View>
+                {showOnboarding ? (
+                  <>
+                    <MixedText style={[styles.inputLabel, { color: colors.primary, fontSize: typography.body.fontSize, fontWeight: 'bold' }]}>Enter Your Name (Guest Mode)</MixedText>
+                    <Animated.View
+                      style={[
+                        styles.inputWrapper,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: nameInputGlow.interpolate({ inputRange: [0, 1], outputRange: [colors.border, colors.primary] }),
+                          borderWidth: nameInputGlow.interpolate({ inputRange: [0, 1], outputRange: [1.5, 2] }),
+                        },
+                      ]}
+                    >
+                      <Ionicons name="person" size={20} color={nameInputFocused ? colors.primary : colors.subtext} style={{ marginRight: 10 }} />
+                      <TextInput
+                        style={[styles.inputField, { color: colors.text, fontSize: typography.body.fontSize, fontFamily: getInputFontFamily(resolvedFonts) }]}
+                        placeholder="Type Here (e.g. David / தாவீது)"
+                        placeholderTextColor={colors.subtext}
+                        value={tempName}
+                        onChangeText={setTempName}
+                        autoCorrect={false}
+                        onFocus={() => setNameInputFocused(true)}
+                        onBlur={() => setNameInputFocused(false)}
+                        returnKeyType="done"
+                        onSubmitEditing={saveUserData}
+                        blurOnSubmit={true}
+                      />
+                      <TouchableOpacity
+                        style={[styles.inlineSubmitBtn, { backgroundColor: tempName.trim() ? colors.primary : colors.border, opacity: tempName.trim() ? 1 : 0.5 }]}
+                        onPress={saveUserData}
+                        disabled={!tempName.trim()}
+                      >
+                        <Ionicons name="arrow-forward" size={16} color={isDark ? "#000" : "#FFF"} />
+                      </TouchableOpacity>
+                    </Animated.View>
 
-                <MixedText style={[styles.inputLabel, { color: colors.subtext, marginTop: 15, fontSize: typography.body.fontSize }]}>Your Country</MixedText>
-                <TouchableOpacity style={[styles.input, styles.countrySelector, { borderColor: colors.border, backgroundColor: colors.card }]} onPress={() => setShowCountryPicker(true)}>
-                  <MixedText style={{ fontSize: typography.title.fontSize, color: colors.text }}>{tempCountry.flag}  {tempCountry.name}</MixedText>
-                  <Ionicons name="chevron-down" size={20} color={colors.subtext} />
-                </TouchableOpacity>
+                    <MixedText style={[styles.inputLabel, { color: colors.subtext, marginTop: 15, fontSize: typography.body.fontSize }]}>Your Country</MixedText>
+                    <TouchableOpacity style={[styles.input, styles.countrySelector, { borderColor: colors.border, backgroundColor: colors.card }]} onPress={() => setShowCountryPicker(true)}>
+                      <MixedText style={{ fontSize: typography.title.fontSize, color: colors.text }}>{tempCountry.flag}  {tempCountry.name}</MixedText>
+                      <Ionicons name="chevron-down" size={20} color={colors.subtext} />
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity
+                    onPress={handleUpgradeContinueGuest}
+                    disabled={isSigningIn}
+                    activeOpacity={0.85}
+                    style={[styles.guestChoiceBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  >
+                    <Ionicons name="person-outline" size={20} color={colors.text} style={{ marginRight: 10 }} />
+                    <MixedText style={{ color: colors.text, fontWeight: 'bold', fontSize: typography.body.fontSize }}>
+                      Continue as Guest
+                    </MixedText>
+                  </TouchableOpacity>
+                )}
               </Animated.View>
 
               <View style={{ flex: 1 }} />
 
-              <Animated.View
-                style={{
-                  opacity: onboardButtonAnim,
-                  transform: [{ translateY: onboardButtonAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
-                }}
-              >
-                <TouchableOpacity style={[styles.saveBtn, { opacity: tempName.trim() ? 1 : 0.5 }]} onPress={saveUserData} disabled={!tempName.trim()}>
-                  <View colors={[colors.card, colors.card]} style={styles.gradientBtn} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-                    <MixedText style={[styles.saveBtnText, { color: isDark ? '#000' : '#FFF', fontSize: typography.body.fontSize }]}>Let's Begin</MixedText>
-                    <Ionicons name="arrow-forward" size={20} color={isDark ? '#000' : '#FFF'} style={{ marginLeft: 10 }} />
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
+              {showOnboarding && (
+                <Animated.View
+                  style={{
+                    opacity: onboardButtonAnim,
+                    transform: [{ translateY: onboardButtonAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
+                  }}
+                >
+                  <TouchableOpacity style={[styles.saveBtn, { opacity: tempName.trim() ? 1 : 0.5 }]} onPress={saveUserData} disabled={!tempName.trim()}>
+                    <View colors={[colors.card, colors.card]} style={styles.gradientBtn} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+                      <MixedText style={[styles.saveBtnText, { color: isDark ? '#000' : '#FFF', fontSize: typography.body.fontSize }]}>Let's Begin</MixedText>
+                      <Ionicons name="arrow-forward" size={20} color={isDark ? '#000' : '#FFF'} style={{ marginLeft: 10 }} />
+                    </View>
+                  </TouchableOpacity>
+                </Animated.View>
+              )}
               </ScrollView>
             </KeyboardAvoidingView>
           )}
@@ -1329,6 +1493,7 @@ const styles = StyleSheet.create({
 
   sabbathSmallCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, marginBottom: 12 },
   googleOnboardBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 15, borderRadius: 15, borderWidth: 1, marginBottom: 14 },
+  guestChoiceBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 15, borderRadius: 15, borderWidth: 1 },
   orRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   orLine: { flex: 1, height: 1 },
 });
