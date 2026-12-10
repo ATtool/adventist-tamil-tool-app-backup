@@ -46,7 +46,7 @@ const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator(); 
 
 const linking = {
-  prefixes: ['adventisttamil://', 'https://adventisttamil.app'],
+  prefixes: ['adventisttamil://'],
   config: {
     screens: {
       JoinService: 'join', 

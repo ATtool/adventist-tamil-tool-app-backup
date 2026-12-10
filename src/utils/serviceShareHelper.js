@@ -6,7 +6,6 @@ import { db } from '../../firebaseSetup';
 export const SERVICE_ID_MIN_LENGTH = 4;
 export const SERVICE_ID_MAX_LENGTH = 20;
 export const SERVICE_JOIN_SCHEME = 'adventisttamil://join?id=';
-export const SERVICE_JOIN_WEB = 'https://adventisttamil.app/join?id=';
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=com.adventisttamiltool.adventisttamiltool';
 
@@ -56,8 +55,6 @@ export function buildServiceShareMessage({ name, formattedDate, code }) {
     `🔑 *SERVICE ID:* ${code}\n\n` +
     `📲 *Open Directly in the App:*\n` +
     `${SERVICE_JOIN_SCHEME}${code}\n\n` +
-    `🌐 *Or open this link:*\n` +
-    `${SERVICE_JOIN_WEB}${code}\n\n` +
     `📥 *Don't have the app? Download on Play Store:*\n` +
     PLAY_STORE_URL
   );

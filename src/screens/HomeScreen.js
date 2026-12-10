@@ -18,6 +18,7 @@ import { db } from '../../firebaseSetup';
 import InAppBrowser from '../components/InAppBrowser';
 import ZoomMeetingsSection from '../components/ZoomMeetingsSection';
 import VideoPromotionsSection from '../components/VideoPromotionsSection';
+import { refreshMannaNotificationsIfNeeded } from '../utils/NotificationService';
 import {
   LAST_SIGNIN_PROMPT_KEY,
   isWeeklySignInPromptDue,
@@ -185,6 +186,9 @@ export default function HomeScreen() {
               const rawText = await response.text();
               const json = JSON.parse(rawText.replace(/^\uFEFF/, '').trim());
               await AsyncStorage.setItem('@manna_data', JSON.stringify(json));
+              if (json.devotions) {
+                refreshMannaNotificationsIfNeeded(json.devotions).catch(() => {});
+              }
               if (json.devotions && json.devotions[dateString]) {
                 foundVerse = json.devotions[dateString].verse;
               }

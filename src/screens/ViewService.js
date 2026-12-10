@@ -447,11 +447,7 @@ export default function ViewService() {
                     <MixedText style={styles.inviteIdLabel}>SERVICE ID</MixedText>
                     <MixedText style={styles.inviteId}>{shareId}</MixedText>
 
-                    <MixedText style={{ fontSize: typography.caption.fontSize, fontWeight: '700', color: '#0A84FF', marginBottom: 6 }}>
-                      https://adventisttamil.app/join?id={shareId}
-                    </MixedText>
-
-                    <MixedText style={styles.inviteNote}>Scan the QR code, click the link, or enter the ID in the Adventist Tamil app to join.</MixedText>
+                    <MixedText style={styles.inviteNote}>Scan the QR code or enter the ID in the Adventist Tamil app to join.</MixedText>
                   </View>
                 </ViewShot>
 

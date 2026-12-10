@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Slider from '@react-native-community/slider';
 import { useSettings } from '../context/SettingsContext';
+import { refreshMannaNotificationsIfNeeded } from '../utils/NotificationService';
 
 const DEVOTION_URL = 'https://gist.githubusercontent.com/ATtool/e3a8241e07503969cb06448a32eb4382/raw/manna.json';
 
@@ -103,6 +104,9 @@ export default function TodaysMannaScreen() {
         const rawText = await response.text();
         const json = JSON.parse(rawText.replace(/^\uFEFF/, '').trim());
         await AsyncStorage.setItem('@manna_data', JSON.stringify(json));
+        if (json.devotions) {
+          refreshMannaNotificationsIfNeeded(json.devotions).catch(() => {});
+        }
 
         if (json.devotions && json.devotions[dateString]) {
           return json.devotions[dateString];
