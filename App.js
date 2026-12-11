@@ -12,10 +12,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SettingsProvider } from './src/context/SettingsContext';
 import { AuthProvider } from './src/context/AuthContext';
-import MainNavigation, { navigationRef } from './src/navigation/MainNavigation';
+import { DownloadProvider } from './src/context/DownloadContext';
+import MainNavigation from './src/navigation/MainNavigation';
+import GlobalDownloadBar from './src/components/GlobalDownloadBar';
+import { navigateToAppScreen } from './src/utils/navigationHelper';
 import { initUserDataDB } from './src/utils/UserDataDB';
 import { scheduleMannaNotifications } from './src/utils/NotificationService';
 import { resetDatabaseConnections } from './src/utils/DatabaseManager';
+import { preloadSongBooks } from './src/utils/SongDb';
 import { dbPath, ensureDbDirectory } from './src/utils/dbPaths';
 
 SplashScreen.preventAutoHideAsync();
@@ -106,40 +110,10 @@ async function installDatabase(dbName) {
   }
 }
 
-// Screens that live inside the bottom tab navigator. Navigating to them
-// directly from the root throws, because React Navigation only knows
-// "MainTabs" at the root level.
-const TAB_SCREENS = ['Home', 'Songs', 'Bible', 'Study', 'Books'];
-
-// Notification payloads that do not map to a registered screen.
-// "Updates" opens the All Updates modal on Home, which HomeScreen handles
-// from the notification response itself.
-const SCREEN_ALIASES = { Updates: 'Home' };
-
 async function navigateFromNotification(response) {
   const rawScreen = response?.notification?.request?.content?.data?.screen;
   if (!rawScreen) return;
-
-  const screen = SCREEN_ALIASES[rawScreen] || rawScreen;
-
-  let attempts = 0;
-  while (!navigationRef.isReady() && attempts < 25) {
-    await new Promise((r) => setTimeout(r, 200));
-    attempts++;
-  }
-
-  if (!navigationRef.isReady()) return;
-
-  try {
-    if (TAB_SCREENS.includes(screen)) {
-      navigationRef.navigate('MainTabs', { screen });
-    } else {
-      navigationRef.navigate(screen);
-    }
-  } catch (error) {
-    // Never let a stale notification payload crash the app.
-    console.warn('Notification navigation failed:', rawScreen, error);
-  }
+  await navigateToAppScreen(rawScreen, { waitForReady: true });
 }
 
 export default function App() {
@@ -179,6 +153,7 @@ export default function App() {
         }
 
         initUserDataDB();
+        preloadSongBooks();
 
         let devotions = null;
         const savedManna = await AsyncStorage.getItem('@manna_data');
@@ -224,7 +199,10 @@ export default function App() {
     <SafeAreaProvider>
       <SettingsProvider>
         <AuthProvider>
-          <MainNavigation />
+          <DownloadProvider>
+            <MainNavigation />
+            <GlobalDownloadBar />
+          </DownloadProvider>
         </AuthProvider>
       </SettingsProvider>
     </SafeAreaProvider>

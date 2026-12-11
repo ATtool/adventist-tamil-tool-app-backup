@@ -12,9 +12,11 @@ import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSettings } from '../context/SettingsContext';
+import { useDownloads } from '../context/DownloadContext';
 import { getInputFontFamily } from '../theme/fontUtils';
 import booksData from '../data/books.json';
 import BiblePickers from '../components/bible/BiblePickers';
+import VersePopupModal from '../components/VersePopupModal';
 import { ensureDbDirectory } from '../utils/dbPaths';
 import {
   CONCORDANCE_DB_PATH,
@@ -133,12 +135,19 @@ const VerseRow = memo(function VerseRow({
 
 export default function ConcordanceScreen({ navigation, route }) {
   const {
-    colors, isDark, typography,
+    colors, isDark, appFontSize, typography,
     bibleFontSize: globalBibleFontSize,
     bibleLineHeight: globalBibleLineHeight,
     bibleLetterSpacing: globalBibleLetterSpacing,
     hapticsEnabled, resolvedFonts
   } = useSettings();
+
+  const {
+    tasks,
+    startDownload,
+    cancelDownload,
+    clearTaskError,
+  } = useDownloads();
 
   const [verseSize, setVerseSize] = useState(globalBibleFontSize || 20);
   const [verseLineHeight, setVerseLineHeight] = useState(globalBibleLineHeight || 32);
@@ -148,8 +157,13 @@ export default function ConcordanceScreen({ navigation, route }) {
   const [isEngineDownloaded, setIsEngineDownloaded] = useState(false);
   const [isCheckingEngine, setIsCheckingEngine] = useState(true);
   const [engineError, setEngineError] = useState('');
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [isDownloading, setIsDownloading] = useState(false);
+
+  const concordanceTask = tasks.concordance;
+  const isDownloading =
+    concordanceTask?.status === 'queued' ||
+    concordanceTask?.status === 'downloading' ||
+    concordanceTask?.status === 'verifying';
+  const downloadProgress = concordanceTask?.progress || 0;
 
   const isMountedRef = useRef(true); // Tracks whether this screen instance is still mounted
   const loadSeqRef = useRef(0); // Discards stale chapter responses
@@ -183,6 +197,7 @@ export default function ConcordanceScreen({ navigation, route }) {
   const [browseWords, setBrowseWords] = useState([]);
 
   const [showBottomSheet, setShowBottomSheet] = useState(false);
+  const [versePopup, setVersePopup] = useState(null);
   const [selectedStrongId, setSelectedStrongId] = useState(null);
   const [strongsData, setStrongsData] = useState(null);
   const [strongsRawRefs, setStrongsRawRefs] = useState('');
@@ -206,6 +221,7 @@ export default function ConcordanceScreen({ navigation, route }) {
   const sheetPanY = useRef(new Animated.Value(0)).current;
 
   const closeBottomSheet = () => {
+    setVersePopup(null);
     Animated.timing(sheetPanY, {
       toValue: 900,
       duration: 200,
@@ -345,54 +361,53 @@ export default function ConcordanceScreen({ navigation, route }) {
   const downloadEngine = async () => {
     try {
       triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-      setIsDownloading(true);
-      setDownloadProgress(0);
-
-      // A stale WAL/journal from an older file would be replayed over the new
-      // download, so close the handle and remove the sidecar files first.
-      await closeConcordanceDb();
-      for (const suffix of ['', '-wal', '-shm', '-journal']) {
-        try {
-          await FileSystem.deleteAsync(DB_PATH + suffix, { idempotent: true });
-        } catch (e) {}
-      }
-
+      setEngineError('');
       const sqliteDir = await ensureDbDirectory();
       const dirInfo = await FileSystem.getInfoAsync(sqliteDir);
       if (!dirInfo.exists) await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
 
-      const downloadResumable = FileSystem.createDownloadResumable(
-        DOWNLOAD_URL, DB_PATH, {},
-        (progressData) => {
-          const progress = progressData.totalBytesWritten / progressData.totalBytesExpectedToWrite;
-          setDownloadProgress(isNaN(progress) ? 0 : progress);
-        }
-      );
-
-      const result = await downloadResumable.downloadAsync();
-
-      if (result && result.status === 200) {
-        // A Google Drive quota page can come back as a "successful" download;
-        // make sure we actually received the database.
-        const info = await FileSystem.getInfoAsync(DB_PATH);
-        if (!info.exists || info.size < CONCORDANCE_MIN_BYTES) {
-          throw new Error('Downloaded file is incomplete');
-        }
-        if (!isMountedRef.current) return;
-        setEngineError('');
-        setIsDownloading(false);
-        setIsEngineDownloaded(true);
-        setIsCheckingEngine(false);
-        // The isEngineDownloaded effect loads the first chapter.
-      } else {
-        throw new Error('Download execution failure');
-      }
+      await startDownload({
+        id: 'concordance',
+        title: 'Concordance Engine',
+        screenName: 'Concordance',
+        steps: [
+          {
+            url: DOWNLOAD_URL,
+            destUri: DB_PATH,
+            dirUri: sqliteDir,
+            fileType: 'sqlite',
+            minBytes: CONCORDANCE_MIN_BYTES,
+            label: 'Downloading Concordance...',
+          },
+        ],
+        onBeforeStart: async () => {
+          await closeConcordanceDb();
+        },
+      });
     } catch (error) {
       if (!isMountedRef.current) return;
-      setIsDownloading(false);
-      Alert.alert('Download Error', 'Could not complete the concordance installation.');
+      Alert.alert('Download Error', 'Could not start the concordance installation.');
     }
   };
+
+  useEffect(() => {
+    if (concordanceTask?.status === 'completed' && !isEngineDownloaded) {
+      checkEngineInstallation();
+    } else if (concordanceTask?.status === 'error' && concordanceTask.error) {
+      Alert.alert('Download Error', concordanceTask.error);
+      clearTaskError('concordance');
+    }
+  }, [concordanceTask?.status, concordanceTask?.error, isEngineDownloaded, clearTaskError]);
+
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    const unsub = navigation.addListener('focus', () => {
+      if (!isEngineDownloaded && !isDownloading) {
+        checkEngineInstallation();
+      }
+    });
+    return unsub;
+  }, [navigation, isEngineDownloaded, isDownloading]);
 
   const doScrollToIndex = useCallback((index, animated) => {
     try {
@@ -577,6 +592,11 @@ export default function ConcordanceScreen({ navigation, route }) {
     }
   };
 
+  const openVersePopup = (bookId, chapter, verse) => {
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    setVersePopup({ bookId, chapter, verse });
+  };
+
   const handleCrossReferenceJump = (bookId, chapter, verse) => {
     setShowBottomSheet(false);
     setShowSearch(false);
@@ -682,12 +702,12 @@ export default function ConcordanceScreen({ navigation, route }) {
             எபிரேய மற்றும் கிரேக்க மூல வார்த்தைகளின் அர்த்தங்கள் அடங்கியுள்ளது.
           </MixedText>
 
-          <View style={{ backgroundColor: 'rgba(255, 59, 48, 0.1)', padding: 15, borderRadius: 10, marginBottom: 25, marginHorizontal: 20 }}>
-            <MixedText style={{ color: '#FF3B30', fontWeight: 'bold', textAlign: 'center', marginBottom: 5 }}>
-              ⚠️ WARNING: Do not close the app or go back while downloading!
+          <View style={{ backgroundColor: 'rgba(48, 209, 88, 0.1)', padding: 15, borderRadius: 10, marginBottom: 25, marginHorizontal: 20 }}>
+            <MixedText style={{ color: '#30D158', fontWeight: 'bold', textAlign: 'center', marginBottom: 5 }}>
+              Background Safe: You can go back, switch apps, or turn off your screen while downloading.
             </MixedText>
-            <MixedText style={{ color: '#FF3B30', fontWeight: 'bold', textAlign: 'center', fontSize: typography.subtext.fontSize }}>
-              எச்சரிக்கை: பதிவிறக்கம் செய்யும் போது செயலியை மூடவோ அல்லது பின்னால் செல்லவோ கூடாது!
+            <MixedText style={{ color: '#30D158', fontWeight: 'bold', textAlign: 'center', fontSize: typography.subtext.fontSize }}>
+              பதிவிறக்கம் செய்யும் போது நீங்கள் பின்னால் செல்லவோ, வேறு செயலிக்கு மாறவோ, திரையை அணைக்கவோ செய்யலாம் — பதிவிறக்கம் பாதுகாப்பாக தொடரும்!
             </MixedText>
           </View>
 
@@ -702,12 +722,21 @@ export default function ConcordanceScreen({ navigation, route }) {
           {isDownloading ? (
             <View style={styles.progressContainer}>
               <MixedText style={{ color: colors.primary, fontWeight: '700', marginBottom: 12, fontSize: typography.body.fontSize }}>
-                Installing… {Math.round(downloadProgress * 100)}%
+                {concordanceTask?.status === 'queued'
+                  ? 'Queued — starting soon…'
+                  : concordanceTask?.status === 'verifying'
+                    ? 'Verifying file…'
+                    : `${concordanceTask?.statusText || 'Installing…'} ${Math.round(downloadProgress * 100)}%`}
               </MixedText>
               <View style={[styles.progressBarBg, { backgroundColor: colors.border }]}>
                 <View style={[styles.progressBarFill, { backgroundColor: colors.primary, width: `${downloadProgress * 100}%` }]} />
               </View>
-              <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 16 }} />
+              <TouchableOpacity
+                onPress={() => cancelDownload('concordance')}
+                style={{ marginTop: 16, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border }}
+              >
+                <MixedText style={{ color: colors.subtext, fontWeight: '600', fontSize: typography.subtext.fontSize }}>Cancel</MixedText>
+              </TouchableOpacity>
             </View>
           ) : (
             <TouchableOpacity
@@ -1039,7 +1068,15 @@ and redownload the file fully.`}
       </Modal>
 
       {/* STRONG'S BOTTOM SHEET */}
-      <Modal visible={showBottomSheet} transparent animationType="slide" onRequestClose={closeBottomSheet}>
+      <Modal
+        visible={showBottomSheet}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (versePopup) setVersePopup(null);
+          else closeBottomSheet();
+        }}
+      >
         <View style={styles.modalOverlay}>
           <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={closeBottomSheet} />
 
@@ -1177,7 +1214,7 @@ and redownload the file fully.`}
                         {strongsRefs.slice(0, 150).map((ref, idx) => (
                           <TouchableOpacity
                             key={`ref-${idx}`}
-                            onPress={() => handleCrossReferenceJump(ref.b, ref.c, ref.v)}
+                            onPress={() => openVersePopup(ref.b, ref.c, ref.v)}
                             activeOpacity={0.6}
                             style={[styles.refChip, { backgroundColor: colors.card, borderColor: colors.border }]}
                           >
@@ -1209,7 +1246,7 @@ and redownload the file fully.`}
                           styles.contextVerseCard,
                           { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: colors.primary, marginHorizontal: 16 },
                         ]}
-                        onPress={() => handleCrossReferenceJump(vItem.book_id, vItem.chapter, vItem.verse)}
+                        onPress={() => openVersePopup(vItem.book_id, vItem.chapter, vItem.verse)}
                         activeOpacity={0.75}
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 7 }}>
@@ -1231,6 +1268,19 @@ and redownload the file fully.`}
             )}
           </Animated.View>
         </View>
+        <VersePopupModal
+          visible={!!versePopup}
+          useModal={false}
+          bookId={versePopup?.bookId}
+          chapter={versePopup?.chapter}
+          verse={versePopup?.verse}
+          onClose={() => setVersePopup(null)}
+          onOpenBible={() => {
+            setVersePopup(null);
+            setShowBottomSheet(false);
+            setShowSearch(false);
+          }}
+        />
       </Modal>
 
     </SafeAreaView>

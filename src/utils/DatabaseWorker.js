@@ -56,7 +56,7 @@ export function requestChapter(bookId, chapter, bibleLanguage, englishVersion, o
     } catch (err) {
       if (myTicket === currentTicket) onError(err);
     }
-  }, 120);
+  }, 16);
 }
 
 export function cancelAllRequests() {

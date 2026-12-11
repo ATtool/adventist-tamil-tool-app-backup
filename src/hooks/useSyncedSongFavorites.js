@@ -7,26 +7,39 @@ import {
   subscribeToSyncUpdates,
 } from '../utils/CloudSyncService';
 
+const favoritesCache = new Map();
+
+function setsEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const val of a) {
+    if (!b.has(val)) return false;
+  }
+  return true;
+}
+
 /**
  * Loads, persists, and cloud-syncs a songbook's favorite song IDs.
  */
 export function useSyncedSongFavorites(bookKey, triggerHaptic) {
   const storageKey = SONG_FAV_KEYS[bookKey];
-  const [favorites, setFavorites] = useState(() => new Set());
+  const [favorites, setFavorites] = useState(() => favoritesCache.get(bookKey) || new Set());
 
   const loadFavorites = useCallback(async () => {
     try {
       const stored = await AsyncStorage.getItem(storageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setFavorites(new Set(Array.isArray(parsed) ? parsed : []));
-      } else {
-        setFavorites(new Set());
-      }
+      const nextSet = stored
+        ? (() => {
+            const parsed = JSON.parse(stored);
+            return new Set(Array.isArray(parsed) ? parsed : []);
+          })()
+        : new Set();
+      favoritesCache.set(bookKey, nextSet);
+      setFavorites((prev) => (setsEqual(prev, nextSet) ? prev : nextSet));
     } catch (e) {
       console.warn('Fav load error', e);
     }
-  }, [storageKey]);
+  }, [bookKey, storageKey]);
 
   useEffect(() => {
     loadFavorites();
@@ -45,6 +58,7 @@ export function useSyncedSongFavorites(bookKey, triggerHaptic) {
         const newFavs = new Set(prev);
         if (newFavs.has(songId)) newFavs.delete(songId);
         else newFavs.add(songId);
+        favoritesCache.set(bookKey, newFavs);
         const favArray = [...newFavs];
         AsyncStorage.setItem(storageKey, JSON.stringify(favArray)).catch((e) =>
           console.warn(e)

@@ -1,7 +1,7 @@
 import MixedText from '../components/MixedText.js';
-import { getZionDb, getThiruDb } from '../utils/SongDb';
+import { getZionDb, getThiruDb, preloadSongBooks } from '../utils/SongDb';
 import { useRef, useCallback, useState, useMemo, useEffect } from 'react';
-import { View, TouchableOpacity, StyleSheet, ScrollView, Animated, Easing, Modal, TextInput, FlatList, Keyboard, Share, Dimensions } from 'react-native';
+import { View, TouchableOpacity, Pressable, StyleSheet, ScrollView, Animated, Easing, Modal, TextInput, FlatList, Keyboard, Share, Dimensions, Platform } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -11,7 +11,8 @@ import { getInputFontFamily } from '../theme/fontUtils';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Slider from '@react-native-community/slider';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useLyricsKeepAwake } from '../utils/useLyricsKeepAwake';
+import { ScalePressable } from '../components/song/SongAnimations.js';
 
 // Import Custom Songs DB
 import { getCustomSongs } from '../utils/UserDataDB';
@@ -25,20 +26,7 @@ const ACCENT_ZION = '#30D158';
 const ACCENT_HOPE = '#FF9F0A';
 const ACCENT_OLD = '#00F0FF';
 const ACCENT_OTHER = '#BF5AF2';
-const ACCENT_CUSTOM = '#FF3B30'; 
-
-const ScalePressable = ({ children, onPress, style, scaleTo = 0.94 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const handlePressIn = () => Animated.spring(scale, { toValue: scaleTo, useNativeDriver: true, friction: 6, tension: 100 }).start();
-  const handlePressOut = () => Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 6, tension: 100 }).start();
-  return (
-    <Animated.View style={[{ transform: [{ scale }] }, style]}>
-      <TouchableOpacity onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={onPress} activeOpacity={0.85} delayPressIn={30}>
-        {children}
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
+const ACCENT_CUSTOM = '#FF3B30';
 
 export default function SongsScreen() {
   const navigation = useNavigation();
@@ -77,26 +65,29 @@ export default function SongsScreen() {
     
     Animated.timing(toggleSlideAnim, {
       toValue: newValue ? 1 : 0,
-      duration: 220,
+      duration: 140,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
   };
 
+  useLyricsKeepAwake(activeGlobalSong !== null);
+
   useEffect(() => {
-    if (activeGlobalSong !== null) activateKeepAwakeAsync(); else deactivateKeepAwake();
-  }, [activeGlobalSong]);
+    const t = setTimeout(() => { preloadSongBooks(); }, 60);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (showTextSettings) {
       Animated.parallel([
-        Animated.spring(settingsSlideAnim, { toValue: 0, friction: 9, tension: 65, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 200, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 150, useNativeDriver: true })
       ]).start();
     } else {
       Animated.parallel([
-        Animated.timing(settingsSlideAnim, { toValue: height, duration: 220, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 220, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: height, duration: 150, useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 150, useNativeDriver: true })
       ]).start();
     }
   }, [showTextSettings]);
@@ -372,7 +363,7 @@ export default function SongsScreen() {
           <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.headerTitle, { color: colors.text, fontSize: typography.display.fontSize }]} allowFontScaling={false}>பாடல் புத்தகங்கள்</MixedText>
           <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.headerSubtitle, { color: colors.subtext, fontSize: typography.caption.fontSize }]} allowFontScaling={false}>Song Books</MixedText>
         </View>
-        <ScalePressable onPress={openGlobalSearch} style={styles.searchIconBtn}>
+        <ScalePressable onPress={openGlobalSearch} style={styles.searchIconBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="search" size={26} color={colors.primary} />
         </ScalePressable>
       </View>
@@ -381,7 +372,7 @@ export default function SongsScreen() {
         
         {/* Box 1: Zion */}
         <View style={{ marginBottom: 12 }}>
-          <TouchableOpacity activeOpacity={0.75} style={[styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_ZION }]} onPress={() => openScreen('ZionSongs')}>
+          <Pressable style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_ZION }, pressed && { opacity: 0.78, transform: [{ scale: 0.985 }] }]} onPress={() => openScreen('ZionSongs')}>
             <View style={[styles.iconContainer, { backgroundColor: ACCENT_ZION + '22' }]}><Ionicons name="musical-notes" size={22} color={ACCENT_ZION} /></View>
             <View style={styles.textContainer}>
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.tamilText, { color: colors.text, fontSize: isThanglish ? typography.h2.fontSize : typography.h2.fontSize + 2 }]}>
@@ -389,12 +380,12 @@ export default function SongsScreen() {
               </MixedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         {/* Box 2: Thirumarai Hope */}
         <View style={{ marginBottom: 12 }}>
-          <TouchableOpacity activeOpacity={0.75} style={[styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_HOPE }]} onPress={() => openScreen('ThirumaraiHope')}>
+          <Pressable style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_HOPE }, pressed && { opacity: 0.78, transform: [{ scale: 0.985 }] }]} onPress={() => openScreen('ThirumaraiHope')}>
             <View style={[styles.iconContainer, { backgroundColor: ACCENT_HOPE + '22' }]}><Ionicons name="star" size={22} color={ACCENT_HOPE} /></View>
             <View style={styles.textContainer}>
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.tamilText, { color: colors.text, fontSize: isThanglish ? typography.h2.fontSize : typography.h2.fontSize + 2 }]}>
@@ -405,12 +396,12 @@ export default function SongsScreen() {
               </MixedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         {/* Box 3: Thirumarai Old */}
         <View style={{ marginBottom: 12 }}>
-          <TouchableOpacity activeOpacity={0.75} style={[styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_OLD }]} onPress={() => openScreen('ThirumaraiOld')}>
+          <Pressable style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_OLD }, pressed && { opacity: 0.78, transform: [{ scale: 0.985 }] }]} onPress={() => openScreen('ThirumaraiOld')}>
             <View style={[styles.iconContainer, { backgroundColor: ACCENT_OLD + '22' }]}><Ionicons name="book" size={22} color={colors.primary} /></View>
             <View style={styles.textContainer}>
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.tamilText, { color: colors.text, fontSize: isThanglish ? typography.h2.fontSize : typography.h2.fontSize + 2 }]}>
@@ -421,12 +412,12 @@ export default function SongsScreen() {
               </MixedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         {/* Box 4: Other Songs */}
         <View style={{ marginBottom: 12 }}>
-          <TouchableOpacity activeOpacity={0.75} style={[styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_OTHER }]} onPress={() => openScreen('OtherSongs')}>
+          <Pressable style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_OTHER }, pressed && { opacity: 0.78, transform: [{ scale: 0.985 }] }]} onPress={() => openScreen('OtherSongs')}>
             <View style={[styles.iconContainer, { backgroundColor: ACCENT_OTHER + '22' }]}><Ionicons name="library" size={22} color={ACCENT_OTHER} /></View>
             <View style={styles.textContainer}>
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.tamilText, { color: colors.text, fontSize: isThanglish ? typography.h2.fontSize : typography.h2.fontSize + 2 }]}>
@@ -434,12 +425,12 @@ export default function SongsScreen() {
               </MixedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         {/* Box 5: Custom Songs */}
         <View style={{ marginBottom: 12 }}>
-          <TouchableOpacity activeOpacity={0.75} style={[styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_CUSTOM }]} onPress={() => openScreen('CustomSongs')}>
+          <Pressable style={({ pressed }) => [styles.card, { backgroundColor: colors.card, borderLeftColor: ACCENT_CUSTOM }, pressed && { opacity: 0.78, transform: [{ scale: 0.985 }] }]} onPress={() => openScreen('CustomSongs')}>
             <View style={[styles.iconContainer, { backgroundColor: ACCENT_CUSTOM + '22' }]}><Ionicons name="create" size={22} color={ACCENT_CUSTOM} /></View>
             <View style={styles.textContainer}>
               <MixedText numberOfLines={1} adjustsFontSizeToFit style={[styles.tamilText, { color: colors.text, fontSize: isThanglish ? typography.h2.fontSize : typography.h2.fontSize + 2 }]}>
@@ -450,7 +441,7 @@ export default function SongsScreen() {
               </MixedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.subtext} />
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
       </ScrollView>
@@ -536,6 +527,10 @@ export default function SongsScreen() {
                 contentContainerStyle={{ padding: 15, paddingBottom: 50 }}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
+                initialNumToRender={14}
+                maxToRenderPerBatch={12}
+                windowSize={9}
+                removeClippedSubviews={Platform.OS === 'android'}
                 ListEmptyComponent={
                   <View style={{ alignItems: 'center', marginTop: 100 }}>
                     <Ionicons name="search" size={50} color={colors.border} />
@@ -553,9 +548,11 @@ export default function SongsScreen() {
                       triggerHaptic(); 
                       Keyboard.dismiss(); 
                       setIsSearchOpen(false);
-                      setTimeout(() => {
-                        setActiveGlobalSong(item); 
-                      }, 150); 
+                      if (Platform.OS === 'ios') {
+                        setTimeout(() => { setActiveGlobalSong(item); }, 40);
+                      } else {
+                        setActiveGlobalSong(item);
+                      }
                     }}>
                       <View style={[styles.globalSongCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                         <View style={[styles.numberCircle, { borderColor: item.sourceColor, backgroundColor: item.sourceColor + '20' }]}>

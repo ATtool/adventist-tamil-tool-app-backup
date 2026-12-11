@@ -7,8 +7,9 @@ import Slider from '@react-native-community/slider';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import { useSettings } from '../../context/SettingsContext';
+import { useDownloads } from '../../context/DownloadContext';
 import booksData from '../../data/books.json'; 
-import { querySync, executeRunSync } from '../../utils/DatabaseManager';
+import { querySync, executeRunSync, closeDatabase } from '../../utils/DatabaseManager';
 import { dbPath, ensureDbDirectory } from '../../utils/dbPaths';
 import { pushBibleDataToCloud } from '../../utils/CloudSyncService';
 
@@ -26,12 +27,11 @@ const VERSIONS = [
 
 export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataChange }) {
   const { colors, isDark, hapticsEnabled, bibleLanguage, setBibleLanguage, activeEnglishVersion, setActiveEnglishVersion, bibleFontSize, setBibleFontSize, bibleLineHeight, setBibleLineHeight, bibleLetterSpacing, setBibleLetterSpacing, restoreDefaultTextSettings, typography } = useSettings();
+  const { tasks, startDownload, cancelDownload, clearTaskError } = useDownloads();
 
   const [isModalVisible, setIsModalVisible] = useState(false); // Added for smooth exit animation
   const [activeView, setActiveView] = useState('main'); 
   const [downloadedDBs, setDownloadedDBs] = useState([]);
-  const [downloadingId, setDownloadingId] = useState(null);
-  const [downloadProgress, setDownloadProgress] = useState(0);
   const [myFavorites, setMyFavorites] = useState([]);
 
   // Animation Refs
@@ -76,10 +76,29 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
       const sqliteDirectory = await ensureDbDirectory();
       const files = await FileSystem.readDirectoryAsync(sqliteDirectory);
       const FILES_TO_HIDE = ['bible_concordance.db', 'easton_ebd2.db', 'smith_bibledict.db', 'hastings_dict_bible.db', 'hitchcock_bible_names.db'];
-      const filteredFiles = files.filter(f => !FILES_TO_HIDE.includes(f));
+      const filteredFiles = files.filter((f) => f.endsWith('.db') && !FILES_TO_HIDE.includes(f));
       setDownloadedDBs(filteredFiles);
     } catch (e) { console.log(e); }
   }
+
+  useEffect(() => {
+    let anyCompleted = false;
+    for (const v of VERSIONS) {
+      const taskId = `bible:${v.id}`;
+      const task = tasks[taskId];
+      if (!task) continue;
+      if (task.status === 'completed') {
+        anyCompleted = true;
+      } else if (task.status === 'error' && task.error) {
+        Alert.alert('Download Failed', task.error || 'Check your internet connection.');
+        clearTaskError(taskId);
+      }
+    }
+    if (anyCompleted) {
+      triggerHaptic(Haptics.NotificationFeedbackType.Success);
+      checkDownloadedVersions();
+    }
+  }, [tasks, clearTaskError]);
 
   function fetchUserData() {
     try {
@@ -102,15 +121,40 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
 
   async function downloadVersion(version) {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    setDownloadingId(version.id); setDownloadProgress(0);
-    const uri = dbPath(version.id + '.db');
     try {
-      const resumable = FileSystem.createDownloadResumable(version.url, uri, {}, (p) => setDownloadProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite));
-      await resumable.downloadAsync();
-      triggerHaptic(Haptics.ImpactFeedbackStyle.Success);
-      await checkDownloadedVersions();
-    } catch (e) { Alert.alert('Download Failed', 'Check your internet.'); } 
-    finally { setDownloadingId(null); }
+      const sqliteDir = await ensureDbDirectory();
+      await startDownload({
+        id: `bible:${version.id}`,
+        title: `${version.name} (${version.id})`,
+        screenName: 'Bible',
+        steps: [
+          {
+            url: version.url,
+            destUri: dbPath(version.id + '.db'),
+            dirUri: sqliteDir,
+            fileType: 'sqlite',
+            minBytes: 100000,
+            label: `Downloading ${version.id}...`,
+          },
+        ],
+        onBeforeStart: async () => {
+          closeDatabase(`${version.id}.db`);
+        },
+      });
+    } catch (e) {
+      Alert.alert('Download Failed', 'Check your internet.');
+    }
+  }
+
+  function confirmCancelVersion(version) {
+    Alert.alert(
+      'Cancel Download?',
+      `Stop downloading ${version.name}?`,
+      [
+        { text: 'Keep Downloading', style: 'cancel' },
+        { text: 'Cancel', style: 'destructive', onPress: () => cancelDownload(`bible:${version.id}`) },
+      ]
+    );
   }
 
   async function deleteVersion(versionId) {
@@ -217,13 +261,37 @@ export default function BibleLeftMenu({ visible, onClose, onJumpToVerse, onDataC
           {activeView === 'downloads' && (
             <View style={{ flex: 1 }}>{renderHeader('Downloads')}
               <ScrollView contentContainerStyle={{ padding: 20 }}>
+                <View style={{ backgroundColor: 'rgba(48, 209, 88, 0.1)', padding: 12, borderRadius: 12, marginBottom: 14 }}>
+                  <MixedText style={{ color: '#30D158', fontSize: typography.caption.fontSize, fontWeight: '600', textAlign: 'center' }}>
+                    Background safe: You can close this menu, switch apps, or turn off your screen while downloading.
+                  </MixedText>
+                </View>
                 {VERSIONS.map((v) => {
                   const isDownloaded = downloadedDBs.includes(`${v.id}.db`);
-                  const isDownloading = downloadingId === v.id;
+                  const task = tasks[`bible:${v.id}`];
+                  const isQueued = task?.status === 'queued';
+                  const isDownloading =
+                    isQueued || task?.status === 'downloading' || task?.status === 'verifying';
+                  const progressPct = Math.round((task?.progress || 0) * 100);
                   return (
                     <View key={v.id} style={[styles.downloadCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                      <View style={{ flex: 1 }}><MixedText style={{ color: colors.text, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>{v.name}</MixedText><MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize }}>{v.id}</MixedText></View>
-                      {isDownloading ? <MixedText style={{ color: colors.primary, fontWeight: 'bold' }}>{(downloadProgress * 100).toFixed(0)}%</MixedText> : isDownloaded ? (
+                      <View style={{ flex: 1, paddingRight: 10 }}>
+                        <MixedText style={{ color: colors.text, fontSize: typography.body.fontSize, fontWeight: 'bold' }}>{v.name}</MixedText>
+                        <MixedText style={{ color: colors.subtext, fontSize: typography.subtext.fontSize }}>{v.id}</MixedText>
+                        {isDownloading && (
+                          <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.border, marginTop: 8, overflow: 'hidden' }}>
+                            <View style={{ height: '100%', backgroundColor: colors.primary, width: `${Math.max(progressPct, 2)}%` }} />
+                          </View>
+                        )}
+                      </View>
+                      {isDownloading ? (
+                        <TouchableOpacity onPress={() => confirmCancelVersion(v)} style={{ alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6 }}>
+                          <MixedText style={{ color: colors.primary, fontWeight: 'bold' }}>
+                            {isQueued ? 'Queued' : task?.status === 'verifying' ? 'Checking...' : `${progressPct}%`}
+                          </MixedText>
+                          <MixedText style={{ color: colors.subtext, fontSize: typography.caption.fontSize }}>Cancel</MixedText>
+                        </TouchableOpacity>
+                      ) : isDownloaded ? (
                         <TouchableOpacity onPress={() => deleteVersion(v.id)} style={{ padding: 10, backgroundColor: 'rgba(255,59,48,0.1)', borderRadius: 10 }}><Ionicons name="trash" size={20} color="#FF3B30" /></TouchableOpacity>
                       ) : (
                         <TouchableOpacity onPress={() => downloadVersion(v)} style={{ padding: 10, backgroundColor: colors.glow, borderRadius: 10 }}><Ionicons name="download" size={20} color={colors.primary} /></TouchableOpacity>

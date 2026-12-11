@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useLyricsKeepAwake } from '../utils/useLyricsKeepAwake';
 import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
@@ -27,17 +27,11 @@ const NEWLINE = String.fromCharCode(10);
 const NEON_BLUE = '#00F0FF';
 
 // FULLY FIXED: Added typography and isThanglish to props, and added +2 size logic
-const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onToggleFavorite, colors, isDark, appFontSize, typography, isThanglish }) => {
-  const translateY = listAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [30 + (index % 10) * 5, 0]
-  });
-
+const SongItem = React.memo(({ item, isFavorite, onPress, onToggleFavorite, colors, isDark, appFontSize, typography, isThanglish }) => {
   // Smart logic to show Thanglish if toggled ON
   const displayTitle = isThanglish ? (item.title_thanglish || item.title_tamil) : item.title_tamil;
 
   return (
-    <Animated.View style={{ opacity: listAnim, transform: [{ translateY }] }}>
       <ScalePressable onPress={() => onPress(item)}>
         <View style={[styles.songCard, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: isDark ? 'transparent' : '#ccc', elevation: isDark ? 0 : 2 }]}>
           <View style={[styles.numberCircle, { borderColor: colors.primary, backgroundColor: colors.glow }]}>
@@ -53,7 +47,6 @@ const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onTog
           <AnimatedHeart isFavorite={isFavorite} onPress={() => onToggleFavorite(item.id)} inactiveColor={colors.subtext} activeColor="red" />
         </View>
       </ScalePressable>
-    </Animated.View>
   );
 });
 
@@ -70,7 +63,7 @@ export default function CustomSongsScreen() {
   const refrainColor = isDark ? NEON_BLUE : colors.primary;
   
   // State for Data
-  const [songs, setSongs] = useState([]);
+  const [songs, setSongs] = useState(() => getCustomSongs() || []);
   const [search, setSearch] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState('number'); 
@@ -91,12 +84,11 @@ export default function CustomSongsScreen() {
   const [formLyrics, setFormLyrics] = useState('');
 
   // Animations
-  const headerSlide = useRef(new Animated.Value(-50)).current;
-  const listAnim = useRef(new Animated.Value(0)).current;
   const settingsSlideAnim = useRef(new Animated.Value(height)).current;
   const settingsFadeAnim = useRef(new Animated.Value(0)).current;
   const lyricsScrollRef = useRef(null);
   const lyricsGestureRef = useRef(null);
+  const skipFirstFocusLoadRef = useRef(true);
 
   const triggerHaptic = useCallback((style = Haptics.ImpactFeedbackStyle.Medium) => { 
     if (hapticsEnabled) Haptics.impactAsync(style); 
@@ -107,33 +99,29 @@ export default function CustomSongsScreen() {
   // Load Animation
   useFocusEffect(
     useCallback(() => {
-      headerSlide.setValue(-50);
-      listAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(headerSlide, { toValue: 0, duration: 400, useNativeDriver: true }),
-        Animated.timing(listAnim, { toValue: 1, duration: 500, useNativeDriver: true })
-      ]).start();
+      if (skipFirstFocusLoadRef.current) {
+        skipFirstFocusLoadRef.current = false;
+        return;
+      }
       loadSongs();
       reloadFavorites();
     }, [reloadFavorites])
   );
 
-  useEffect(() => {
-    if (activeSong !== null) activateKeepAwakeAsync(); else deactivateKeepAwake();
-  }, [activeSong]);
+  useLyricsKeepAwake(activeSong !== null);
 
   // Handle Settings Modal Animations
   useEffect(() => {
     if (showTextSettings) {
       setSettingsModalVisible(true);
       Animated.parallel([
-        Animated.spring(settingsSlideAnim, { toValue: 0, friction: 9, tension: 65, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 200, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 150, useNativeDriver: true })
       ]).start();
     } else if (settingsModalVisible) {
       Animated.parallel([
-        Animated.timing(settingsSlideAnim, { toValue: height, duration: 250, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 250, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: height, duration: 150, useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 150, useNativeDriver: true })
       ]).start(() => setSettingsModalVisible(false));
     }
   }, [showTextSettings]);
@@ -146,6 +134,9 @@ export default function CustomSongsScreen() {
 
   // Filters & Sorting
   const filteredSongs = useMemo(() => {
+    if (search === '' && !showFavoritesOnly && sortOrder === 'number') {
+      return songs;
+    }
     let filtered = songs.filter(song => {
       if (showFavoritesOnly && !favorites.has(song.id)) return false;
       if (search === '') return true;
@@ -163,6 +154,12 @@ export default function CustomSongsScreen() {
     }
     return filtered;
   }, [songs, search, showFavoritesOnly, sortOrder, favorites]);
+
+  const handleSongPress = useCallback((song) => {
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    Keyboard.dismiss();
+    setActiveSong(song);
+  }, [triggerHaptic]);
 
   const activeSongIndex = useMemo(
     () => (activeSong ? filteredSongs.findIndex(song => song.id === activeSong.id) : -1),
@@ -302,7 +299,7 @@ export default function CustomSongsScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         
         {/* HEADER AREA */}
-        <Animated.View style={[styles.headerWrapper, { transform: [{ translateY: headerSlide }] }]}>
+        <View style={styles.headerWrapper}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <ScalePressable onPress={() => { triggerHaptic(); navigation.goBack(); }} style={{ marginRight: 10 }}>
               <View style={{ height: 50, width: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
@@ -336,7 +333,7 @@ export default function CustomSongsScreen() {
           </View>
 
           {/* FILTER CHIPS */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterChipsRow}>
             {hasFiltersActive && (
               <ScalePressable onPress={clearAllFilters} style={{ marginRight: 8 }}>
                 <View style={[styles.chipBtn, { borderColor: '#FF3B30', backgroundColor: 'rgba(255,59,48,0.1)' }]}>
@@ -360,7 +357,7 @@ export default function CustomSongsScreen() {
               </View>
             </ScalePressable>
           </ScrollView>
-        </Animated.View>
+        </View>
 
         {/* LIST AREA */}
         <FlatList 
@@ -369,6 +366,11 @@ export default function CustomSongsScreen() {
           contentContainerStyle={{ paddingHorizontal: 15, paddingBottom: 100, paddingTop: 10 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          initialNumToRender={9}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={30}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           ListEmptyComponent={
             <View style={{ alignItems: 'center', justifyContent: 'center', marginTop: 100 }}>
                <Ionicons name="musical-notes-outline" size={60} color={colors.primary} />
@@ -377,8 +379,8 @@ export default function CustomSongsScreen() {
                </MixedText>
             </View>
           }
-          renderItem={({ item, index }) => (
-            <SongItem item={item} index={index} listAnim={listAnim} isFavorite={favorites.has(item.id)} colors={colors} isDark={isDark} appFontSize={appFontSize} typography={typography} isThanglish={isThanglish} onToggleFavorite={toggleFavorite} onPress={(song) => { triggerHaptic(Haptics.ImpactFeedbackStyle.Light); Keyboard.dismiss(); setActiveSong(song); }} />
+          renderItem={({ item }) => (
+            <SongItem item={item} isFavorite={favorites.has(item.id)} colors={colors} isDark={isDark} appFontSize={appFontSize} typography={typography} isThanglish={isThanglish} onToggleFavorite={toggleFavorite} onPress={handleSongPress} />
           )}
         />
       </SafeAreaView>
@@ -475,7 +477,7 @@ export default function CustomSongsScreen() {
           
           <SafeAreaView style={{ flex: 1 }}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <ScalePressable onPress={() => setActiveSong(null)}>
+              <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => setActiveSong(null)}>
                 <View style={{ padding: 10 }}>
                   <Ionicons name="chevron-down" size={32} color={songAccent} />
                 </View>
@@ -488,22 +490,22 @@ export default function CustomSongsScreen() {
               </View>
 
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <ScalePressable onPress={() => { triggerHaptic(); setShowTextSettings(true); }}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} onPress={() => { triggerHaptic(); setShowTextSettings(true); }}>
                   <View style={styles.textSettingsBtn}>
                     <MixedText style={{ color: songAccent, fontWeight: 'bold', marginRight: 4, fontSize: appFontSize }}>Aa</MixedText>
                   </View>
                 </ScalePressable>
-                <ScalePressable onPress={() => handleShare(activeSong)}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} onPress={() => handleShare(activeSong)}>
                   <View style={{ padding: 8 }}>
                     <Ionicons name="share-outline" size={24} color={songAccent} />
                   </View>
                 </ScalePressable>
-                <ScalePressable onPress={openEditForm}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} onPress={openEditForm}>
                   <View style={{ padding: 8 }}>
                     <Ionicons name="pencil" size={22} color={songAccent} />
                   </View>
                 </ScalePressable>
-                <ScalePressable onPress={confirmDelete}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }} onPress={confirmDelete}>
                   <View style={{ padding: 8 }}>
                     <Ionicons name="trash" size={22} color="#FF3B30" />
                   </View>

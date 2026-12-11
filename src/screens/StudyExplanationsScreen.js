@@ -12,10 +12,12 @@ import * as Speech from 'expo-speech';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSettings } from '../context/SettingsContext';
+import { useDownloads } from '../context/DownloadContext';
 import BiblePickers from '../components/bible/BiblePickers';
 import InAppBrowser from '../components/InAppBrowser';
 import booksData from '../data/books.json';
-import { getSafeDb, getTableNameSync, querySync } from '../utils/DatabaseManager';
+import { getSafeDb, getTableNameSync, querySync, closeDatabase } from '../utils/DatabaseManager';
+import { verifyDownloadedFile } from '../utils/downloadHelper';
 import { dbPath, ensureDbDirectory } from '../utils/dbPaths';
 
 const { width, height } = Dimensions.get('window');
@@ -126,12 +128,18 @@ const MAP_FILES = [
 
 export default function StudyExplanationsScreen({ navigation, route }) {
   const { colors, isDark, appFontSize, typography, hapticsEnabled } = useSettings();
+  const { tasks, startDownload, cancelDownload, clearTaskError } = useDownloads();
 
   // Download States
   const [isDownloaded, setIsDownloaded] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [downloadStatusText, setDownloadStatusText] = useState('');
+
+  const studyTask = tasks.study_package;
+  const isDownloading =
+    studyTask?.status === 'queued' ||
+    studyTask?.status === 'downloading' ||
+    studyTask?.status === 'verifying';
+  const downloadProgress = studyTask?.progress || 0;
+  const downloadStatusText = studyTask?.statusText || 'Downloading...';
 
   // Picker States
   const [isPickerVisible, setIsPickerVisible] = useState(false);
@@ -189,34 +197,98 @@ export default function StudyExplanationsScreen({ navigation, route }) {
   const checkInstallation = async () => {
     try {
       const dbInfo = await FileSystem.getInfoAsync(DB_PATH);
-      setIsDownloaded(dbInfo.exists && dbInfo.size > 280000000);
-    } catch (e) { setIsDownloaded(false); }
+      const taskBusy =
+        studyTask?.status === 'queued' ||
+        studyTask?.status === 'downloading' ||
+        studyTask?.status === 'verifying';
+      if (!dbInfo.exists || dbInfo.size <= 280000000 || taskBusy) {
+        setIsDownloaded(false);
+        return;
+      }
+      const mapChecks = await Promise.all(
+        MAP_FILES.map((m) => FileSystem.getInfoAsync(MAPS_FOLDER + m.name))
+      );
+      const allMapsReady = mapChecks.every((info) => info.exists && (info.size || 0) >= 1000);
+      setIsDownloaded(allMapsReady);
+    } catch (e) {
+      setIsDownloaded(false);
+    }
   };
 
-  const startDownload = async () => {
+  useEffect(() => {
+    if (studyTask?.status === 'completed') {
+      checkInstallation();
+    } else if (studyTask?.status === 'error' && studyTask.error) {
+      Alert.alert('Download Error', studyTask.error);
+      clearTaskError('study_package');
+    }
+  }, [studyTask?.status, studyTask?.error, clearTaskError]);
+
+  useEffect(() => {
+    if (!navigation?.addListener) return undefined;
+    const unsub = navigation.addListener('focus', () => {
+      if (!isDownloaded && !isDownloading) {
+        checkInstallation();
+      }
+    });
+    return unsub;
+  }, [navigation, isDownloaded, isDownloading]);
+
+  const startDownloadPackage = async () => {
     if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    setIsDownloading(true); setDownloadProgress(0);
     try {
       const sqliteDir = await ensureDbDirectory();
-      if (!(await FileSystem.getInfoAsync(sqliteDir)).exists) await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
-      if (!(await FileSystem.getInfoAsync(MAPS_FOLDER)).exists) await FileSystem.makeDirectoryAsync(MAPS_FOLDER, { intermediates: true });
-
-      setDownloadStatusText('Downloading Database...');
-      const dbDownload = FileSystem.createDownloadResumable(DB_DIRECT_URL, DB_PATH, {}, p => setDownloadProgress((p.totalBytesWritten / p.totalBytesExpectedToWrite) * 0.5));
-      await dbDownload.downloadAsync();
-
-      const totalMaps = MAP_FILES.length;
-      for (let i = 0; i < totalMaps; i++) {
-        const map = MAP_FILES[i];
-        setDownloadStatusText(`Downloading Maps (${i + 1}/${totalMaps})...`);
-        await FileSystem.downloadAsync(map.url, MAPS_FOLDER + map.name);
-        setDownloadProgress(0.5 + ((i + 1) / totalMaps) * 0.5);
+      if (!(await FileSystem.getInfoAsync(sqliteDir)).exists) {
+        await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
       }
-      
-      setDownloadProgress(1); setDownloadStatusText('Complete!');
-      setTimeout(() => { setIsDownloading(false); setIsDownloaded(true); }, 1000);
+      if (!(await FileSystem.getInfoAsync(MAPS_FOLDER)).exists) {
+        await FileSystem.makeDirectoryAsync(MAPS_FOLDER, { intermediates: true });
+      }
+
+      let hasValidDb = false;
+      try {
+        await verifyDownloadedFile(DB_PATH, { fileType: 'sqlite', minBytes: 280000000 });
+        hasValidDb = true;
+      } catch (e) {}
+
+      const steps = [
+        ...(hasValidDb
+          ? []
+          : [
+              {
+                url: DB_DIRECT_URL,
+                destUri: DB_PATH,
+                dirUri: sqliteDir,
+                fileType: 'sqlite',
+                minBytes: 280000000,
+                label: 'Downloading Database...',
+                weight: MAP_FILES.length,
+              },
+            ]),
+        ...MAP_FILES.map((map, idx) => ({
+          url: map.url,
+          destUri: MAPS_FOLDER + map.name,
+          dirUri: MAPS_FOLDER,
+          fileType: 'image',
+          minBytes: 1000,
+          label: `Downloading Maps (${idx + 1}/${MAP_FILES.length})...`,
+          weight: 1,
+        })),
+      ];
+
+      await startDownload({
+        id: 'study_package',
+        title: 'Bible Study & Maps Package',
+        screenName: 'StudyExplanations',
+        steps,
+        onBeforeStart: async () => {
+          if (!hasValidDb) {
+            closeDatabase(DB_FILENAME);
+          }
+        },
+      });
     } catch (error) {
-      setIsDownloading(false); Alert.alert('Error', 'Download failed.');
+      Alert.alert('Error', 'Could not start the study package download.');
     }
   };
 
@@ -495,22 +567,32 @@ export default function StudyExplanationsScreen({ navigation, route }) {
             வசனங்களுக்கான விளக்க உரைகள் மற்றும் வரைபடங்கள் அடங்கியுள்ளது.
           </MixedText>
 
-          <View style={{ backgroundColor: 'rgba(255, 59, 48, 0.1)', padding: 15, borderRadius: 10, marginBottom: 25, marginHorizontal: 20 }}>
-            <MixedText style={{ color: '#FF3B30', fontWeight: 'bold', textAlign: 'center', marginBottom: 5 }}>
-              ⚠️ WARNING: Do not close the app or go back while downloading!
+          <View style={{ backgroundColor: 'rgba(48, 209, 88, 0.1)', padding: 15, borderRadius: 10, marginBottom: 25, marginHorizontal: 20 }}>
+            <MixedText style={{ color: '#30D158', fontWeight: 'bold', textAlign: 'center', marginBottom: 5 }}>
+              Background Safe: You can go back, switch apps, or turn off your screen while downloading.
             </MixedText>
-            <MixedText style={{ color: '#FF3B30', fontWeight: 'bold', textAlign: 'center', fontSize: typography.subtext.fontSize }}>
-              எச்சரிக்கை: பதிவிறக்கம் செய்யும் போது செயலியை மூடவோ அல்லது பின்னால் செல்லவோ கூடாது!
+            <MixedText style={{ color: '#30D158', fontWeight: 'bold', textAlign: 'center', fontSize: typography.subtext.fontSize }}>
+              பதிவிறக்கம் செய்யும் போது நீங்கள் பின்னால் செல்லவோ, வேறு செயலிக்கு மாறவோ, திரையை அணைக்கவோ செய்யலாம் — பதிவிறக்கம் பாதுகாப்பாக தொடரும்!
             </MixedText>
           </View>
 
           {isDownloading ? (
             <View style={styles.progressContainer}>
-              <MixedText style={{ color: colors.primary, marginBottom: 8, fontWeight: 'bold' }}>{downloadStatusText}</MixedText>
-              <View style={[styles.progressBarBg, { backgroundColor: colors.border }]}><View style={[styles.progressBarFill, { backgroundColor: colors.primary, width: `${downloadProgress * 100}%` }]} /></View>
+              <MixedText style={{ color: colors.primary, marginBottom: 8, fontWeight: 'bold' }}>
+                {downloadStatusText} ({Math.round(downloadProgress * 100)}%)
+              </MixedText>
+              <View style={[styles.progressBarBg, { backgroundColor: colors.border }]}>
+                <View style={[styles.progressBarFill, { backgroundColor: colors.primary, width: `${downloadProgress * 100}%` }]} />
+              </View>
+              <TouchableOpacity
+                onPress={() => cancelDownload('study_package')}
+                style={{ marginTop: 14, alignSelf: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.border }}
+              >
+                <MixedText style={{ color: colors.subtext, fontWeight: '600', fontSize: typography.subtext.fontSize }}>Cancel</MixedText>
+              </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity style={[styles.downloadBtn, { backgroundColor: colors.primary }]} onPress={startDownload}><MixedText style={[styles.downloadBtnText, { fontSize: typography.body.fontSize }]}>Download Package</MixedText></TouchableOpacity>
+            <TouchableOpacity style={[styles.downloadBtn, { backgroundColor: colors.primary }]} onPress={startDownloadPackage}><MixedText style={[styles.downloadBtnText, { fontSize: typography.body.fontSize }]}>Download Package</MixedText></TouchableOpacity>
           )}
         </View>
       </SafeAreaView>

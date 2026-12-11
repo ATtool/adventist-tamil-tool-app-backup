@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useNavigation, useFocusEffect } from '@react-navigation/native'; // Added to allow screen jumping!
+import { useNavigation, useFocusEffect, useRoute, useIsFocused } from '@react-navigation/native'; // Added to allow screen jumping!
 
 import { useSettings } from '../context/SettingsContext';
 import booksData from '../data/books.json';
@@ -23,16 +23,22 @@ import BibleSearch from '../components/bible/BibleSearch';
 
 export default function BibleScreen() {
   const navigation = useNavigation(); // Hooking up navigation so we can jump to Concordance & Explanations
+  const route = useRoute();
+  const isFocused = useIsFocused();
   const { colors, isDark, appFontSize, hapticsEnabled, bibleLanguage, activeEnglishVersion, bibleFontSize, bibleLineHeight, bibleLetterSpacing, typography } = useSettings();
 
-  const [activeBookId, setActiveBookId] = useState(1);
-  const [activeChapter, setActiveChapter] = useState(1);
+  const [activeBookId, setActiveBookId] = useState(() => route?.params?.targetBookId || 1);
+  const [activeChapter, setActiveChapter] = useState(() => route?.params?.targetChapter || 1);
   const [verses, setVerses] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [maxChaptersForActiveBook, setMaxChaptersForActiveBook] = useState(50);
 
   const flatListRef = useRef(null);
-  const [targetVerse, setTargetVerse] = useState(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollAttemptRef = useRef({ index: -1, attempts: 0 });
+  const pendingJumpRef = useRef(route?.params?.targetVerse || null);
+  const [targetVerse, setTargetVerse] = useState(() => route?.params?.targetVerse || null);
+  const [jumpSeq, setJumpSeq] = useState(() => route?.params?.jumpTimestamp || 0);
   const [highlightedVerse, setHighlightedVerse] = useState(null);
   const [highlightedWord, setHighlightedWord] = useState(null);
 
@@ -94,7 +100,10 @@ export default function BibleScreen() {
         setIsLoading(false);
         setSelectedVerses([]);
         setShowHighlightPalette(false);
-        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        if (!pendingJumpRef.current) {
+          scrollOffsetRef.current = 0;
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        }
       },
       (err) => { setIsLoading(false); console.error(err); }
     );
@@ -108,17 +117,87 @@ export default function BibleScreen() {
   }, [activeBookId, activeChapter]);
 
   useEffect(() => {
-    if (!isLoading && targetVerse && verses.length > 0) {
-      const index = verses.findIndex(v => v.verse === targetVerse);
-      if (index !== -1 && flatListRef.current) {
-        setTimeout(() => {
-          try { flatListRef.current.scrollToIndex({ index, animated: true, viewPosition: 0.3 }); } catch (e) {}
-          setHighlightedVerse(targetVerse);
-          setTimeout(() => { setHighlightedVerse(null); setTargetVerse(null); }, 1500);
-        }, 800);
-      }
+    const params = route?.params;
+    if (!params?.jumpTimestamp) return;
+    const { targetBookId, targetChapter, targetVerse: jumpVerse } = params;
+    if (!targetBookId || !targetChapter) return;
+    const nextVerse = jumpVerse || 1;
+    pendingJumpRef.current = nextVerse;
+    scrollOffsetRef.current = 0;
+    setShowCrossRefs(false);
+    setShowLeftMenu(false);
+    setShowSearch(false);
+    setSelectedVerses([]);
+    setJumpHistory([]);
+    setActiveBookId(targetBookId);
+    setActiveChapter(targetChapter);
+    setTargetVerse(nextVerse);
+    setJumpSeq(params.jumpTimestamp);
+  }, [route?.params?.jumpTimestamp]);
+
+  useEffect(() => {
+    if (!isFocused || isLoading || !targetVerse || verses.length === 0) return;
+    const index = verses.findIndex(v => v.verse === targetVerse);
+    if (index === -1) {
+      pendingJumpRef.current = null;
+      setTargetVerse(null);
+      return;
     }
-  }, [isLoading, targetVerse, verses]);
+
+    let cancelled = false;
+    let rafId = null;
+    let highlightTimer = null;
+    const jumpTo = targetVerse;
+    scrollAttemptRef.current = { index, attempts: 0 };
+
+    const scrollTimer = setTimeout(() => {
+      rafId = requestAnimationFrame(() => {
+        if (cancelled || !flatListRef.current) return;
+        try {
+          flatListRef.current.scrollToIndex({ index, animated: false, viewPosition: 0.25 });
+        } catch (e) {}
+        pendingJumpRef.current = null;
+        setHighlightedVerse(jumpTo);
+        setTargetVerse(null);
+        highlightTimer = setTimeout(() => {
+          setHighlightedVerse(null);
+        }, 2500);
+      });
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(scrollTimer);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (highlightTimer) clearTimeout(highlightTimer);
+    };
+  }, [isFocused, isLoading, targetVerse, verses, jumpSeq]);
+
+  const handleScrollToIndexFailed = useCallback((info) => {
+    const list = flatListRef.current;
+    if (!list) return;
+    const state = scrollAttemptRef.current;
+    const attempts = state.index === info.index ? state.attempts : 0;
+    if (attempts >= 16) return;
+    scrollAttemptRef.current = { index: info.index, attempts: attempts + 1 };
+
+    const avg = info.averageItemLength && info.averageItemLength > 10 ? info.averageItemLength : 130;
+    const highest = typeof info.highestMeasuredFrameIndex === 'number' ? info.highestMeasuredFrameIndex : -1;
+    const remaining = Math.max(1, info.index - highest);
+    const measuredAvg = highest > 0 && scrollOffsetRef.current > 0
+      ? scrollOffsetRef.current / (highest + 1)
+      : 0;
+    const step = Math.max(avg, measuredAvg, 120);
+    const next = Math.max(step * info.index, scrollOffsetRef.current + step * remaining - 40);
+
+    scrollOffsetRef.current = Math.max(0, next);
+    list.scrollToOffset({ offset: scrollOffsetRef.current, animated: false });
+    setTimeout(() => {
+      try {
+        list.scrollToIndex({ index: info.index, animated: false, viewPosition: 0.25 });
+      } catch (e) {}
+    }, 45 + attempts * 20);
+  }, []);
 
   function handleNextChapter() {
     triggerHaptic();
@@ -236,7 +315,9 @@ export default function BibleScreen() {
   function jumpToLocation(book, chapter, verse, wordToHighlight = null) {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
     setShowCrossRefs(false); setShowLeftMenu(false); setShowSearch(false); setSelectedVerses([]);
-    setActiveBookId(book); setActiveChapter(chapter); setTargetVerse(verse);
+    pendingJumpRef.current = verse || 1;
+    scrollOffsetRef.current = 0;
+    setActiveBookId(book); setActiveChapter(chapter); setTargetVerse(verse || 1); setJumpSeq(Date.now());
     if (wordToHighlight) { setHighlightedWord(wordToHighlight); setTimeout(() => setHighlightedWord(null), 3000); }
   }
 
@@ -265,6 +346,12 @@ export default function BibleScreen() {
           <FlatList
             ref={flatListRef} data={verses} keyExtractor={(item) => `${item.lang ?? 'v'}-${item.verse}-${item.combinedIndex}`}
             contentContainerStyle={{ padding: 15, paddingBottom: 160 }} showsVerticalScrollIndicator={false}
+            onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            initialNumToRender={targetVerse ? Math.min(verses.length || 45, Math.max(20, targetVerse + 5), 45) : 16}
+            maxToRenderPerBatch={16}
+            windowSize={11}
+            onScrollToIndexFailed={handleScrollToIndexFailed}
             renderItem={({ item }) => (
               <VerseRenderer
                 item={item} isDark={isDark} colors={colors} bibleLanguage={bibleLanguage}
@@ -332,7 +419,7 @@ export default function BibleScreen() {
         onClose={() => { triggerHaptic(); setIsPickerVisible(false); }}
         onBack={() => { triggerHaptic(); setPickerStep(pickerStep === 'verse' ? 'chapter' : 'book'); }}
         onTestamentSelect={setSelectedTestament} onBookSelect={handleBookSelect} onChapterSelect={handleChapterSelect}
-        onVerseSelect={(v) => { triggerHaptic(Haptics.ImpactFeedbackStyle.Medium); setJumpHistory([]); setActiveBookId(tempBookId); setActiveChapter(tempChapterRef.current); setTargetVerse(v); setIsPickerVisible(false); }}
+        onVerseSelect={(v) => { triggerHaptic(Haptics.ImpactFeedbackStyle.Medium); setJumpHistory([]); pendingJumpRef.current = v; scrollOffsetRef.current = 0; setActiveBookId(tempBookId); setActiveChapter(tempChapterRef.current); setTargetVerse(v); setJumpSeq(Date.now()); setIsPickerVisible(false); }}
       />
 
       <BibleLeftMenu

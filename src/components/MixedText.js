@@ -4,34 +4,6 @@ import { useSettings } from '../context/SettingsContext';
 import { useFontRole } from '../theme/FontRoleContext';
 import { getTamilFont, getEnglishFont, parseTextStyle, resolveFace } from '../theme/fontUtils';
 
-/**
- * MixedText — drop-in replacement for the react-native <Text> component.
- *
- * Typography rules for bilingual (Tamil + English) content:
- *   1. Tamil script  -> rendered with the Tamil font the user selected for the
- *                       current role (heading, lyrics, bible, ...). With the
- *                       "Auto" text style it keeps the app's traditional
- *                       regular-weight Tamil look.
- *   2. English words -> rendered with the English font selected for the role,
- *                       exactly 2px smaller than the surrounding Tamil text.
- *                       With "Auto" the weight/style follows the surrounding
- *                       style, so existing bold/italic areas keep their
- *                       emphasis.
- *
- * The component splits any string it receives into Tamil/English runs using
- * the Unicode Tamil block (U+0B80-U+0BFF) and renders each run with its own
- * style, while non-text children (icons, nested text components, ...) are
- * passed through untouched. The base font size is also provided to nested
- * MixedText components through context, so English runs nested inside a
- * MixedText that does not declare its own fontSize still scale correctly.
- *
- * A screen can set `fontRole="lyrics"` (or wrap a subtree in a
- * FontRoleProvider) to make every nested MixedText use that section's font.
- * Without an explicit role the role is inferred from the font/size the screen
- * already uses (Tamil008 = heading, Tamil003 = body), so the feature works
- * across the whole app without touching hundreds of call sites.
- */
-
 // English renders 2px smaller than the surrounding Tamil text.
 const ENGLISH_SIZE_DELTA = -2;
 const ENGLISH_MIN_SIZE = 9;
@@ -49,13 +21,40 @@ const inferRole = (flat, typography) => {
   return 'body';
 };
 
-const TAMIL_RE = /[\u0B80-\u0BFF]/;
-const LATIN_RE = /[A-Za-z0-9]/;
-
-const classifyChar = (ch) => {
-  if (TAMIL_RE.test(ch)) return 'ta';
-  if (LATIN_RE.test(ch)) return 'en';
+// Fast charCode classification (avoids per-character RegExp overhead).
+const classifyCode = (code) => {
+  if (code >= 0x0b80 && code <= 0x0bff) return 'ta';
+  if (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57)
+  ) {
+    return 'en';
+  }
   return 'n';
+};
+
+// Inspect a string in one pass to detect single-script fast paths.
+const scanStringScripts = (str) => {
+  let hasTa = false;
+  let hasEn = false;
+  let hasContent = false;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (!hasContent && code > 32) hasContent = true;
+    if (code >= 0x0b80 && code <= 0x0bff) {
+      hasTa = true;
+      if (hasEn) break;
+    } else if (
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      (code >= 48 && code <= 57)
+    ) {
+      hasEn = true;
+      if (hasTa) break;
+    }
+  }
+  return { hasTa, hasEn, hasContent };
 };
 
 /**
@@ -66,34 +65,35 @@ const classifyChar = (ch) => {
 export function splitTextRuns(str) {
   if (typeof str !== 'string' || str.length === 0) return null;
 
-  const tokens = [];
-  let i = 0;
-  while (i < str.length) {
-    const type = classifyChar(str[i]);
-    let j = i + 1;
-    while (j < str.length && classifyChar(str[j]) === type) j++;
-    tokens.push({ type, text: str.slice(i, j) });
-    i = j;
-  }
-
   const runs = [];
   let pending = '';
-  for (const token of tokens) {
-    if (token.type === 'n') {
-      pending += token.text;
+  let i = 0;
+  const len = str.length;
+
+  while (i < len) {
+    const type = classifyCode(str.charCodeAt(i));
+    let j = i + 1;
+    while (j < len && classifyCode(str.charCodeAt(j)) === type) j++;
+    const seg = str.slice(i, j);
+    i = j;
+
+    if (type === 'n') {
+      pending += seg;
       continue;
     }
+
     const last = runs[runs.length - 1];
     if (!last) {
-      runs.push({ type: token.type, text: pending + token.text });
-    } else if (last.type === token.type) {
-      last.text += pending + token.text;
+      runs.push({ type, text: pending + seg });
+    } else if (last.type === type) {
+      last.text += pending + seg;
     } else {
       last.text += pending;
-      runs.push({ type: token.type, text: token.text });
+      runs.push({ type, text: seg });
     }
     pending = '';
   }
+
   if (pending) {
     if (runs.length > 0) runs[runs.length - 1].text += pending;
     else runs.push({ type: 'n', text: pending });
@@ -101,7 +101,6 @@ export function splitTextRuns(str) {
   return runs;
 }
 
-// Propagates the resolved base font size to nested MixedText components.
 const BaseFontSizeContext = createContext(null);
 
 const flattenChildren = (children, out = []) => {
@@ -115,7 +114,7 @@ const flattenChildren = (children, out = []) => {
       flattenChildren(child, out);
       return;
     }
-    out.push(child); // React element (icon, nested text, ...) — untouched
+    out.push(child);
   });
   return out;
 };
@@ -126,18 +125,17 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
   const settings = useSettings();
 
   const flat = useMemo(() => (style ? StyleSheet.flatten(style) || {} : {}), [style]);
-  const parts = useMemo(() => flattenChildren(children), [children]);
 
-  const hasRenderableText = parts.some(
-    (part) => typeof part === 'string' && part.trim().length > 0
+  const isSinglePlainText = typeof children === 'string' || typeof children === 'number';
+  const singleStr = isSinglePlainText ? String(children) : null;
+  const parts = useMemo(
+    () => (singleStr !== null ? null : flattenChildren(children)),
+    [children, singleStr]
   );
 
-  // Own fontSize wins; otherwise inherit from an enclosing MixedText.
   const baseFontSize =
     typeof flat.fontSize === 'number' ? flat.fontSize : inheritedFontSize;
 
-  // Explicit prop > surrounding FontRoleProvider > inferred from the screen's
-  // existing font/size. This keeps the app-wide default working everywhere.
   const role = fontRole || contextRole || inferRole(flat, settings?.typography);
   const resolved =
     settings?.resolvedFonts?.categories?.[role] ||
@@ -147,9 +145,6 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
   const englishFont = resolved?.english || getEnglishFont('tinos');
   const parsedStyle = parseTextStyle(resolved?.textStyle || 'auto');
 
-  // With "Auto" we reproduce the app's original bilingual look: Tamil runs stay
-  // regular and English runs stay bold (the old MixedText hard-coded 400/700).
-  // Choosing Normal/Bold/Italic explicitly overrides both scripts.
   const tamilBold = parsedStyle ? parsedStyle.bold : false;
   const tamilItalic = parsedStyle ? parsedStyle.italic : false;
   const englishBold = parsedStyle ? parsedStyle.bold : true;
@@ -158,7 +153,63 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
   const tamilFace = resolveFace(tamilFont, tamilBold, tamilItalic);
   const englishFace = resolveFace(englishFont, englishBold, englishItalic);
 
-  // Per-run props that only apply per <Text> node and are not inherited.
+  // Fast path for single-script plain strings (avoids nested <Text> & Context).
+  if (singleStr !== null) {
+    if (singleStr.length === 0) {
+      return (
+        <Text ref={ref} style={style} {...rest}>
+          {children}
+        </Text>
+      );
+    }
+
+    const { hasTa, hasEn, hasContent } = scanStringScripts(singleStr);
+    if (!hasContent) {
+      return (
+        <Text ref={ref} style={style} {...rest}>
+          {children}
+        </Text>
+      );
+    }
+
+    if (!hasEn) {
+      const singleStyle = {
+        fontFamily: tamilFace.family,
+        fontWeight: tamilFace.syntheticBold ? 'bold' : 'normal',
+        fontStyle: tamilFace.syntheticItalic ? 'italic' : 'normal',
+      };
+      if (flat.includeFontPadding === false) singleStyle.includeFontPadding = false;
+      return (
+        <Text ref={ref} style={[style, singleStyle]} {...rest}>
+          {singleStr}
+        </Text>
+      );
+    }
+
+    if (!hasTa) {
+      const singleStyle = {
+        fontFamily: englishFace.family,
+        fontWeight: englishFace.syntheticBold ? 'bold' : 'normal',
+        fontStyle: englishFace.syntheticItalic ? 'italic' : 'normal',
+      };
+      if (typeof baseFontSize === 'number') {
+        singleStyle.fontSize = Math.max(ENGLISH_MIN_SIZE, baseFontSize + ENGLISH_SIZE_DELTA);
+      }
+      if (flat.includeFontPadding === false) singleStyle.includeFontPadding = false;
+      return (
+        <Text ref={ref} style={[style, singleStyle]} {...rest}>
+          {singleStr}
+        </Text>
+      );
+    }
+  }
+
+  const safeParts = parts || [];
+
+  const hasRenderableText = safeParts.some(
+    (part) => typeof part === 'string' && part.trim().length > 0
+  );
+
   const runProps = {};
   if (rest.allowFontScaling !== undefined) runProps.allowFontScaling = rest.allowFontScaling;
   if (rest.selectable !== undefined) runProps.selectable = rest.selectable;
@@ -172,8 +223,6 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
       if (run.type === 'en') {
         const runStyle = {
           fontFamily: englishFace.family,
-          // A true bold/italic face is already the right shape; only ask the
-          // platform to synthesise when the family has no such face.
           fontWeight: englishFace.syntheticBold ? 'bold' : 'normal',
           fontStyle: englishFace.syntheticItalic ? 'italic' : 'normal',
         };
@@ -188,7 +237,6 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
         );
       }
 
-      // Tamil (and neutral) runs.
       const runStyle = {
         fontFamily: tamilFace.family,
         fontWeight: tamilFace.syntheticBold ? 'bold' : 'normal',
@@ -204,7 +252,7 @@ const MixedText = forwardRef(({ children, style, fontRole, ...rest }, ref) => {
   };
 
   const content = hasRenderableText
-    ? parts.map((part, index) => {
+    ? safeParts.map((part, index) => {
         if (typeof part !== 'string') {
           return <React.Fragment key={`el${index}`}>{part}</React.Fragment>;
         }

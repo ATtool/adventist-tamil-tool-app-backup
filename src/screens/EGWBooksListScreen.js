@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { EGW_BOOKS_DATA } from '../data/egwBooks';
 import { useSettings } from '../context/SettingsContext';
+import { useDownloads } from '../context/DownloadContext';
 
 // How many books have a PDF (used for the "x / y downloaded" strip)
 const DOWNLOADABLE_TOTAL = EGW_BOOKS_DATA.filter(b => b.pdf_url).length;
@@ -108,8 +109,8 @@ const StatsStrip = ({ done, total, colors, typography }) => {
 // -------------------------------------------------------------
 const BookCard = ({
   item, index, colors, typography, ready,
-  isDownloaded, isDownloading, busy, progress,
-  onOnline, onDownload, onOpen, onDelete
+  isDownloaded, isDownloading, isQueued, progress,
+  onOnline, onDownload, onCancel, onOpen, onDelete
 }) => {
   const enter = useRef(new Animated.Value(0)).current;
   const barAnim = useRef(new Animated.Value(0)).current;
@@ -187,14 +188,18 @@ const BookCard = ({
               </PopIn>
             ) : isDownloading ? (
               <PopIn key="loading">
-                <View style={styles.loadingBtn}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, marginTop: 4, fontWeight: 'bold' }}>{progress}%</MixedText>
-                </View>
+                <ScalePressable onPress={() => onCancel(item)}>
+                  <View style={styles.loadingBtn}>
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <MixedText style={{ color: colors.primary, fontSize: typography.caption.fontSize, marginTop: 4, fontWeight: 'bold' }}>
+                      {isQueued ? 'Wait' : `${progress}%`}
+                    </MixedText>
+                  </View>
+                </ScalePressable>
               </PopIn>
             ) : (
               <PopIn key="idle">
-                <ScalePressable disabled={busy} style={{ opacity: busy ? 0.4 : 1 }} onPress={() => onDownload(item)}>
+                <ScalePressable onPress={() => onDownload(item)}>
                   <View style={[styles.downloadBtn, { borderColor: colors.primary }]}>
                     <Ionicons name="download-outline" size={20} color={colors.primary} />
                   </View>
@@ -223,10 +228,9 @@ const BookCard = ({
 // -------------------------------------------------------------
 export default function EGWBooksListScreen({ navigation }) {
   const { colors, typography, hapticsEnabled } = useSettings();
+  const { tasks, startDownload, cancelDownload, clearTaskError } = useDownloads();
   const [downloadedFiles, setDownloadedFiles] = useState({});
   const [statusReady, setStatusReady] = useState(false);
-  const [downloadingId, setDownloadingId] = useState(null);
-  const [downloadProgress, setDownloadProgress] = useState({});
   const [showNote, setShowNote] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showTop, setShowTop] = useState(false);
@@ -244,8 +248,34 @@ export default function EGWBooksListScreen({ navigation }) {
     mountedRef.current = true;
     checkDownloadedFiles();
     Animated.spring(topEnter, { toValue: 1, friction: 8, tension: 40, useNativeDriver: true }).start();
-    return () => { mountedRef.current = false; };
-  }, []);
+    const unsubFocus = navigation?.addListener?.('focus', () => {
+      checkDownloadedFiles();
+    });
+    return () => {
+      mountedRef.current = false;
+      if (typeof unsubFocus === 'function') unsubFocus();
+    };
+  }, [navigation]);
+
+  useEffect(() => {
+    let anyCompleted = false;
+    for (const book of EGW_BOOKS_DATA) {
+      if (!book.pdf_url) continue;
+      const taskId = `egw:${book.id}`;
+      const task = tasks[taskId];
+      if (!task) continue;
+      if (task.status === 'completed') {
+        anyCompleted = true;
+      } else if (task.status === 'error' && task.error) {
+        Alert.alert('Error', task.error || 'Download failed. Please check your internet connection.');
+        clearTaskError(taskId);
+      }
+    }
+    if (anyCompleted) {
+      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      checkDownloadedFiles();
+    }
+  }, [tasks, clearTaskError, hapticsEnabled]);
 
   // Show / hide the "scroll to top" button
   useEffect(() => {
@@ -258,7 +288,7 @@ export default function EGWBooksListScreen({ navigation }) {
       await Promise.all(
         EGW_BOOKS_DATA.filter(b => b.pdf_url).map(async (book) => {
           const info = await FileSystem.getInfoAsync(FileSystem.documentDirectory + `${book.id}.pdf`);
-          status[book.id] = info.exists;
+          status[book.id] = Boolean(info.exists && (info.size || 0) >= 10000);
         })
       );
     } catch (e) {
@@ -306,41 +336,46 @@ export default function EGWBooksListScreen({ navigation }) {
   };
 
   const handleDownload = async (book) => {
-    if (downloadingId) return; // one download at a time
-    setDownloadingId(book.id);
+    const taskId = `egw:${book.id}`;
+    const existing = tasks[taskId];
+    if (
+      existing?.status === 'queued' ||
+      existing?.status === 'downloading' ||
+      existing?.status === 'verifying'
+    ) {
+      return;
+    }
     const fileUri = FileSystem.documentDirectory + `${book.id}.pdf`;
 
-    const downloadResumable = FileSystem.createDownloadResumable(
-      book.pdf_url,
-      fileUri,
-      {},
-      (p) => {
-        const total = p.totalBytesExpectedToWrite;
-        const pct = total > 0 ? Math.round((p.totalBytesWritten / total) * 100) : 0;
-        setDownloadProgress(prev => ({ ...prev, [book.id]: pct }));
-      }
-    );
-
     try {
-      const result = await downloadResumable.downloadAsync();
-      if (!result || result.status < 200 || result.status >= 300) {
-        await FileSystem.deleteAsync(fileUri, { idempotent: true });
-        throw new Error('Bad response');
-      }
-      if (mountedRef.current) setDownloadedFiles(prev => ({ ...prev, [book.id]: true }));
-      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      await startDownload({
+        id: taskId,
+        title: book.title_english || book.title_tamil || 'EGW Book',
+        screenName: 'EGWBooksList',
+        steps: [
+          {
+            url: book.pdf_url,
+            destUri: fileUri,
+            fileType: 'pdf',
+            minBytes: 10000,
+            label: 'Downloading PDF...',
+          },
+        ],
+      });
     } catch (error) {
-      Alert.alert("Error", "Download failed. Please check your internet connection.");
-    } finally {
-      if (mountedRef.current) {
-        setDownloadingId(null);
-        setDownloadProgress(prev => {
-          const newProg = { ...prev };
-          delete newProg[book.id];
-          return newProg;
-        });
-      }
+      Alert.alert("Error", "Could not start the download.");
     }
+  };
+
+  const handleCancelDownload = (book) => {
+    Alert.alert(
+      "Cancel Download?",
+      `Stop downloading '${book.title_tamil}'?`,
+      [
+        { text: "Keep Downloading", style: "cancel" },
+        { text: "Cancel", style: "destructive", onPress: () => cancelDownload(`egw:${book.id}`) },
+      ]
+    );
   };
 
   // Double Confirmation Delete Feature
@@ -399,23 +434,31 @@ export default function EGWBooksListScreen({ navigation }) {
     }
   };
 
-  const renderBookItem = ({ item, index }) => (
-    <BookCard
-      item={item}
-      index={index}
-      colors={colors}
-      typography={typography}
-      ready={statusReady}
-      isDownloaded={!!downloadedFiles[item.id]}
-      isDownloading={downloadingId === item.id}
-      busy={!!downloadingId && downloadingId !== item.id}
-      progress={downloadProgress[item.id] || 0}
-      onOnline={handleOnlineView}
-      onDownload={handleDownload}
-      onOpen={handleOpenPdf}
-      onDelete={handleDelete}
-    />
-  );
+  const renderBookItem = ({ item, index }) => {
+    const task = tasks[`egw:${item.id}`];
+    const isQueued = task?.status === 'queued';
+    const isBookDownloading =
+      isQueued || task?.status === 'downloading' || task?.status === 'verifying';
+    const pct = Math.round((task?.progress || 0) * 100);
+    return (
+      <BookCard
+        item={item}
+        index={index}
+        colors={colors}
+        typography={typography}
+        ready={statusReady}
+        isDownloaded={!!downloadedFiles[item.id]}
+        isDownloading={isBookDownloading}
+        isQueued={isQueued}
+        progress={pct}
+        onOnline={handleOnlineView}
+        onDownload={handleDownload}
+        onCancel={handleCancelDownload}
+        onOpen={handleOpenPdf}
+        onDelete={handleDelete}
+      />
+    );
+  };
 
   const downloadedCount = Object.values(downloadedFiles).filter(Boolean).length;
 
@@ -470,7 +513,7 @@ export default function EGWBooksListScreen({ navigation }) {
         ref={listRef}
         style={{ flex: 1 }}
         data={EGW_BOOKS_DATA}
-        extraData={{ downloadedFiles, downloadingId, downloadProgress, statusReady }}
+        extraData={{ downloadedFiles, tasks, statusReady }}
         keyExtractor={(item) => item.id}
         renderItem={renderBookItem}
         ListHeaderComponent={

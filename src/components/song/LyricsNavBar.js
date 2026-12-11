@@ -30,7 +30,8 @@ function NavButton({
     <Pressable
       disabled={disabled}
       onPress={onPress}
-      hitSlop={6}
+      hitSlop={14}
+      pressRetentionOffset={{ top: 20, bottom: 20, left: 20, right: 20 }}
       style={({ pressed }) => [
         styles.button,
         {

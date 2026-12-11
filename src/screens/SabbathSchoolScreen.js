@@ -8,7 +8,8 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
 import { useSettings } from '../context/SettingsContext';
-import { querySync } from '../utils/DatabaseManager';
+import VersePopupModal from '../components/VersePopupModal';
+import booksData from '../data/books.json';
 
 const GIST_URL = 'https://gist.githubusercontent.com/ATtool/515dee23d057c967636146fded6645f4/raw/SSl-Ta';
 const CACHE_KEY = '@sabbath_quarterly_data';
@@ -54,12 +55,7 @@ export default function SabbathSchoolScreen() {
   const [readerFontSize, setReaderFontSize] = useState(appFontSize + 2);
 
   // Verse Popup State
-  const [showVersePopup, setShowVersePopup] = useState(false);
-  const [popupVerseText, setPopupVerseText] = useState('');
-  const [popupVerseRef, setPopupVerseRef] = useState('');
-  const [currentDbBook, setCurrentDbBook] = useState(null);
-  const [currentDbChapter, setCurrentDbChapter] = useState(null);
-  const [currentDbVerse, setCurrentDbVerse] = useState(null);
+  const [versePopup, setVersePopup] = useState(null);
 
   // Highlight State
   const [highlights, setHighlights] = useState(new Set());
@@ -69,7 +65,6 @@ export default function SabbathSchoolScreen() {
 
   // Smooth Animation Engines
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const fadeAnimVerse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     fetchData(false);
@@ -87,6 +82,10 @@ export default function SabbathSchoolScreen() {
   useFocusEffect(
     useCallback(() => {
       const backAction = () => {
+        if (versePopup) {
+          setVersePopup(null);
+          return true;
+        }
         if (showIntro) {
           setShowIntro(false);
           return true;
@@ -103,7 +102,7 @@ export default function SabbathSchoolScreen() {
       };
       const sub = BackHandler.addEventListener('hardwareBackPress', backAction);
       return () => sub.remove();
-    }, [showIntro, activeTab, selectedDay, selectedWeek])
+    }, [versePopup, showIntro, activeTab, selectedDay, selectedWeek])
   );
 
   const parseDateStr = (dateStr) => {
@@ -250,71 +249,36 @@ export default function SabbathSchoolScreen() {
   };
 
   // --- VERSE ENGINE ---
-  const openVersePopup = async (bookId, chapter, verse, refName) => {
-    setPopupVerseRef(refName);
-    setPopupVerseText("வசனத்தை தேடுகிறது...");
-    setCurrentDbBook(bookId);
-    setCurrentDbChapter(chapter);
-    setCurrentDbVerse(verse);
-    setShowVersePopup(true);
-
-    try {
-      const rows = querySync(
-        'TAMIL.db',
-        'SELECT text FROM amp WHERE book_id = ? AND chapter = ? AND verse = ?',
-        [bookId, chapter, verse]
-      );
-      if (rows && rows.length > 0) setPopupVerseText(rows[0].text);
-      else setPopupVerseText("மன்னிக்கவும், வசனம் கிடைக்கவில்லை.");
-    } catch (error) {
-      setPopupVerseText("Error loading verse.");
-    }
-  };
-
   const handleVerseClick = (verseStr) => {
-    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const match = verseStr.match(/([1-3]?\s*[\u0B80-\u0BFF]+)?\s*(\d+):(\d+)/);
+    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const match = verseStr.match(/([1-3]?\s*[\u0B80-\u0BFF]+)?\s*(\d+):(\d+)(?:-(\d+))?/);
     if (match) {
-      let bookName = match[1] ? match[1].trim() : "";
-      const chapter = parseInt(match[2]);
-      const verse = parseInt(match[3]);
+      let bookName = match[1] ? match[1].trim().replace(/^([1-3])\s*([^\s])/, '$1 $2') : '';
+      const chapter = parseInt(match[2], 10);
+      const verse = parseInt(match[3], 10);
+      const endVerse = match[4] ? parseInt(match[4], 10) : null;
 
-      if (bookName === "1கொரி") bookName = "1 கொரி";
-      if (bookName === "2கொரி") bookName = "2 கொரி";
-      if (bookName === "1சாமு") bookName = "1 சாமு";
-      if (bookName === "2சாமு") bookName = "2 சாமு";
+      let bookId = BOOK_MAP[bookName];
+      if (!bookId && bookName) {
+        const cleanPrefix = bookName.replace(/\s+/g, '');
+        const found = booksData.find(
+          (b) =>
+            b.name_ta.startsWith(bookName) ||
+            b.name_ta.replace(/\s+/g, '').startsWith(cleanPrefix)
+        );
+        bookId = found?.id || null;
+      }
 
-      const bookId = BOOK_MAP[bookName];
       if (bookId) {
-        openVersePopup(bookId, chapter, verse, `${bookName} ${chapter}:${verse}`);
+        setVersePopup({
+          bookId,
+          chapter,
+          verse,
+          endVerse,
+          fallbackRef: `${bookName} ${chapter}:${verse}`,
+        });
       }
     }
-  };
-
-  const navigateVerse = async (direction) => {
-    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (!currentDbBook) return;
-    const nextVerse = currentDbVerse + direction;
-    
-    // Smooth Crossfade Animation (Flicker Fix)
-    Animated.timing(fadeAnimVerse, { toValue: 0.3, duration: 100, useNativeDriver: true }).start(async () => {
-      const bookName = Object.keys(BOOK_MAP).find(key => BOOK_MAP[key] === currentDbBook);
-      setPopupVerseRef(`${bookName} ${currentDbChapter}:${nextVerse}`);
-      setCurrentDbVerse(nextVerse);
-      
-      try {
-        const rows = querySync(
-          'TAMIL.db',
-          'SELECT text FROM amp WHERE book_id = ? AND chapter = ? AND verse = ?',
-          [currentDbBook, currentDbChapter, nextVerse]
-        );
-        if (rows && rows.length > 0) setPopupVerseText(rows[0].text);
-        else setPopupVerseText("மன்னிக்கவும், வசனம் கிடைக்கவில்லை.");
-      } catch (error) {
-        setPopupVerseText("Error loading verse.");
-      }
-      Animated.timing(fadeAnimVerse, { toValue: 1, duration: 150, useNativeDriver: true }).start();
-    });
   };
 
   // --- MARKDOWN RENDERER (The Reading Memory Engine) ---
@@ -666,41 +630,16 @@ export default function SabbathSchoolScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* VERSE POPUP MODAL (Smooth Animation Wrapper) */}
-      <Modal visible={showVersePopup} transparent animationType="slide" onRequestClose={() => setShowVersePopup(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.versePopup, { backgroundColor: isDark ? '#12161E' : '#FFFFFF', borderColor: colors.border }]}>
-            
-            <View style={[styles.versePopupHeader, { borderBottomColor: colors.border }]}>
-              <MixedText style={{ color: colors.primary, fontSize: typography.title.fontSize, fontFamily: 'Tamil003' }}>{popupVerseRef}</MixedText>
-              <TouchableOpacity onPress={() => setShowVersePopup(false)}>
-                <Ionicons name="close-circle" size={28} color={colors.subtext} />
-              </TouchableOpacity>
-            </View>
-            
-            <ScrollView style={{ maxHeight: 250, padding: 20 }}>
-              <Animated.View style={{ opacity: fadeAnimVerse }}>
-                <MixedText style={{ color: colors.text, fontSize: readerFontSize, fontFamily: 'Tamil003', lineHeight: readerFontSize * 1.6 }}>
-                  {popupVerseText}
-                </MixedText>
-              </Animated.View>
-            </ScrollView>
-
-            {/* Verse Navigation Footer */}
-            <View style={[styles.versePopupFooter, { borderTopColor: colors.border }]}>
-              <TouchableOpacity onPress={() => navigateVerse(-1)} style={styles.popupNavBtn}>
-                <Ionicons name="arrow-back" size={20} color={colors.primary} />
-                <MixedText style={{ color: colors.primary, fontFamily: 'Tamil003', marginLeft: 5 }}>முந்தைய</MixedText>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => navigateVerse(1)} style={styles.popupNavBtn}>
-                <MixedText style={{ color: colors.primary, fontFamily: 'Tamil003', marginRight: 5 }}>அடுத்த</MixedText>
-                <Ionicons name="arrow-forward" size={20} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-
-          </View>
-        </View>
-      </Modal>
+      {/* UNIFIED VERSE POPUP MODAL */}
+      <VersePopupModal
+        visible={!!versePopup}
+        bookId={versePopup?.bookId}
+        chapter={versePopup?.chapter}
+        verse={versePopup?.verse}
+        endVerse={versePopup?.endVerse}
+        fallbackRef={versePopup?.fallbackRef}
+        onClose={() => setVersePopup(null)}
+      />
 
     </SafeAreaView>
   );

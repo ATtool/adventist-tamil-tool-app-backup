@@ -8,16 +8,87 @@ import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSettings } from '../context/SettingsContext';
+import { useDownloads } from '../context/DownloadContext';
 import { getInputFontFamily } from '../theme/fontUtils';
-import { querySync, getTableNameSync } from '../utils/DatabaseManager';
+import { querySync } from '../utils/DatabaseManager';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import InAppBrowser from '../components/InAppBrowser';
+import VersePopupModal from '../components/VersePopupModal';
 import booksData from '../data/books.json';
 import { dbPath, ensureDbDirectory } from '../utils/dbPaths';
 
 const HISTORY_FILE = FileSystem.documentDirectory + 'dictionary_history.json';
 
 const ALPHABET = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'];
+
+const BOOK_ALIASES = {
+  gen: 1, ge: 1, gn: 1,
+  exo: 2, ex: 2, exod: 2,
+  lev: 3, le: 3, lv: 3,
+  num: 4, nu: 4, nm: 4, nb: 4,
+  deut: 5, de: 5, dt: 5,
+  josh: 6, jos: 6, jsh: 6,
+  judg: 7, jdg: 7, jg: 7, jdgs: 7,
+  ruth: 8, ru: 8, rth: 8,
+  '1sam': 9, '1sa': 9, '1s': 9, '1 sam': 9, '1 sa': 9,
+  '2sam': 10, '2sa': 10, '2s': 10, '2 sam': 10, '2 sa': 10,
+  '1kgs': 11, '1ki': 11, '1k': 11, '1 kgs': 11, '1 ki': 11, '1 kings': 11,
+  '2kgs': 12, '2ki': 12, '2k': 12, '2 kgs': 12, '2 ki': 12, '2 kings': 12,
+  '1chron': 13, '1chr': 13, '1ch': 13, '1 chron': 13, '1 chr': 13, '1 ch': 13,
+  '2chron': 14, '2chr': 14, '2ch': 14, '2 chron': 14, '2 chr': 14, '2 ch': 14,
+  ezra: 15, ezr: 15,
+  neh: 16, ne: 16,
+  esth: 17, est: 17, es: 17,
+  job: 18, jb: 18,
+  ps: 19, psa: 19, psm: 19, pss: 19, psalm: 19, psalms: 19,
+  prov: 20, pro: 20, prv: 20, pr: 20,
+  eccl: 21, eccles: 21, ecc: 21, ec: 21,
+  song: 22, sos: 22, cant: 22, 'song of sol': 22,
+  isa: 23, is: 23,
+  jer: 24, je: 24, jr: 24,
+  lam: 25, la: 25,
+  ezek: 26, eze: 26, ezk: 26,
+  dan: 27, da: 27, dn: 27,
+  hos: 28, ho: 28,
+  joel: 29, joe: 29, jl: 29,
+  amos: 30, am: 30,
+  obad: 31, ob: 31,
+  jonah: 32, jon: 32, jnh: 32,
+  mic: 33, mi: 33,
+  nah: 34, na: 34,
+  hab: 35, hb: 35,
+  zeph: 36, zep: 36, zp: 36,
+  hag: 37, hg: 37,
+  zech: 38, zec: 38, zc: 38,
+  mal: 39, ml: 39,
+  matt: 40, mat: 40, mt: 40,
+  mark: 41, mar: 41, mrk: 41, mk: 41, mr: 41,
+  luke: 42, luk: 42, lk: 42,
+  john: 43, joh: 43, jhn: 43, jn: 43,
+  acts: 44, act: 44, ac: 44,
+  rom: 45, ro: 45, rm: 45,
+  '1cor': 46, '1co': 46, '1 cor': 46, '1 co': 46,
+  '2cor': 47, '2co': 47, '2 cor': 47, '2 co': 47,
+  gal: 48, ga: 48,
+  eph: 49, ep: 49,
+  phil: 50, php: 50, pp: 50,
+  col: 51, co: 51,
+  '1thess': 52, '1th': 52, '1 thess': 52, '1 th': 52,
+  '2thess': 53, '2th': 53, '2 thess': 53, '2 th': 53,
+  '1tim': 54, '1ti': 54, '1 tim': 54, '1 ti': 54,
+  '2tim': 55, '2ti': 55, '2 tim': 55, '2 ti': 55,
+  titus: 56, tit: 56, ti: 56,
+  philem: 57, phm: 57, pm: 57,
+  heb: 58, he: 58,
+  jas: 59, jam: 59, jm: 59,
+  '1pet': 60, '1pe': 60, '1pt': 60, '1p': 60, '1 pet': 60, '1 pe': 60,
+  '2pet': 61, '2pe': 61, '2pt': 61, '2p': 61, '2 pet': 61, '2 pe': 61,
+  '1john': 62, '1joh': 62, '1jn': 62, '1jo': 62, '1 john': 62, '1 jn': 62,
+  '2john': 63, '2joh': 63, '2jn': 63, '2jo': 63, '2 john': 63, '2 jn': 63,
+  '3john': 64, '3joh': 64, '3jn': 64, '3jo': 64, '3 john': 64, '3 jn': 64,
+  jude: 65, jud: 65, jd: 65,
+  rev: 66, re: 66, rv: 66,
+};
 
 const DICTIONARIES = [
   {
@@ -69,12 +140,11 @@ const DICTIONARIES = [
 
 export default function DictionaryScreen({ onClose }) {
   const { colors, isDark, appFontSize, typography, hapticsEnabled, resolvedFonts } = useSettings();
+  const { tasks, startDownload, cancelDownload, clearTaskError } = useDownloads();
   const navigation = useNavigation();
 
   const [activeDict, setActiveDict] = useState(null);
   const [downloadStatus, setDownloadStatus] = useState({});
-  const [downloadingId, setDownloadingId] = useState(null);
-  const [downloadProgress, setDownloadProgress] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLetter, setSelectedLetter] = useState('');
@@ -92,9 +162,7 @@ export default function DictionaryScreen({ onClose }) {
 
   const [isSpeaking, setIsSpeaking] = useState(false);
 
-  const [verseModalVisible, setVerseModalVisible] = useState(false);
-  const [modalVerseRef, setModalVerseRef] = useState('');
-  const [modalVerseText, setModalVerseText] = useState('');
+  const [versePopup, setVersePopup] = useState(null);
 
   const [browserVisible, setBrowserVisible] = useState(false);
   const [browserUrl, setBrowserUrl] = useState('');
@@ -106,8 +174,8 @@ export default function DictionaryScreen({ onClose }) {
       setTranslationModalVisible(false);
       return true;
     }
-    if (verseModalVisible) {
-      setVerseModalVisible(false);
+    if (versePopup) {
+      setVersePopup(null);
       return true;
     }
     if (historyModalVisible) {
@@ -140,7 +208,7 @@ export default function DictionaryScreen({ onClose }) {
       return handleStepBack();
     });
     return () => backHandler.remove();
-  }, [translationModalVisible, verseModalVisible, historyModalVisible, selectedWord, activeDict, searchQuery, selectedLetter, isSpeaking]);
+  }, [translationModalVisible, versePopup, historyModalVisible, selectedWord, activeDict, searchQuery, selectedLetter, isSpeaking]);
 
   useEffect(() => {
     // iOS swipe-back / beforeRemove
@@ -151,7 +219,7 @@ export default function DictionaryScreen({ onClose }) {
       }
     });
     return unsubscribe;
-  }, [navigation, translationModalVisible, verseModalVisible, historyModalVisible, selectedWord, activeDict, searchQuery, selectedLetter, isSpeaking]);
+  }, [navigation, translationModalVisible, versePopup, historyModalVisible, selectedWord, activeDict, searchQuery, selectedLetter, isSpeaking]);
 
   useEffect(() => { 
     loadHistory();
@@ -164,6 +232,26 @@ export default function DictionaryScreen({ onClose }) {
       checkAllDatabases();
     }, [])
   );
+
+  useEffect(() => {
+    let anyCompleted = false;
+    for (const dict of DICTIONARIES) {
+      if (dict.isOnline) continue;
+      const taskId = `dict:${dict.id}`;
+      const task = tasks[taskId];
+      if (!task) continue;
+      if (task.status === 'completed') {
+        anyCompleted = true;
+      } else if (task.status === 'error' && task.error) {
+        Alert.alert('Download Failed', task.error);
+        clearTaskError(taskId);
+      }
+    }
+    if (anyCompleted) {
+      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      checkAllDatabases();
+    }
+  }, [tasks, clearTaskError, hapticsEnabled]);
 
   useEffect(() => {
     if (searchQuery.length > 1 && activeDict) {
@@ -459,62 +547,49 @@ export default function DictionaryScreen({ onClose }) {
     setDownloadStatus(status);
   };
 
-  const resolveGoogleDriveUrl = async (originalUrl) => {
-    // Extract file ID from Google Drive URL
-    const idMatch = originalUrl.match(/[?&]id=([^&]+)/);
-    if (!idMatch) return originalUrl;
-    const fileId = idMatch[1];
-    // Use direct download URL that bypasses virus scan confirmation
-    return `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`;
-  };
-
   const handleDownload = async (dict) => {
     if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setDownloadingId(dict.id);
-    setDownloadProgress(0);
     try {
-      await ensureDbDirectory();
-      const uri = dbPath(dict.dbName);
-
-      // Resolve Google Drive direct download URL
-      const resolvedUrl = await resolveGoogleDriveUrl(dict.downloadUrl);
-
-      const resumable = FileSystem.createDownloadResumable(
-        resolvedUrl,
-        uri,
-        {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/91.0.4472.120 Mobile Safari/537.36',
+      const sqliteDir = await ensureDbDirectory();
+      await startDownload({
+        id: `dict:${dict.id}`,
+        title: dict.name,
+        screenName: 'Dictionary',
+        steps: [
+          {
+            url: dict.downloadUrl,
+            destUri: dbPath(dict.dbName),
+            dirUri: sqliteDir,
+            fileType: 'sqlite',
+            minBytes: 50000,
+            label: `Downloading ${dict.name}...`,
           },
-        },
-        (p) => {
-          if (p.totalBytesExpectedToWrite > 0) {
-            setDownloadProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
-          }
-        }
-      );
-
-      const result = await resumable.downloadAsync();
-      if (!result || !result.uri) throw new Error('Download returned no file');
-
-      const fileInfo = await FileSystem.getInfoAsync(uri);
-      if (!fileInfo.exists || fileInfo.size < 50000) {
-        await FileSystem.deleteAsync(uri, { idempotent: true });
-        Alert.alert('Download Blocked', 'Could not download the database. Try again or check your connection.');
-        setDownloadingId(null);
-        return;
-      }
-      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await checkAllDatabases();
+        ],
+      });
     } catch (e) {
       Alert.alert('Network Error', `Download failed: ${e.message || 'Check internet connection and try again.'}`);
-    } finally {
-      setDownloadingId(null);
     }
   };
 
   const handleBoxPress = (dict) => {
     if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const taskId = `dict:${dict.id}`;
+    const task = tasks[taskId];
+    const isBusy =
+      task?.status === 'queued' ||
+      task?.status === 'downloading' ||
+      task?.status === 'verifying';
+    if (isBusy) {
+      Alert.alert(
+        'Cancel Download?',
+        `Stop downloading ${dict.name}?`,
+        [
+          { text: 'Keep Downloading', style: 'cancel' },
+          { text: 'Cancel', style: 'destructive', onPress: () => cancelDownload(taskId) },
+        ]
+      );
+      return;
+    }
     if (dict.isOnline) {
       setBrowserUrl(dict.url);
       setBrowserTitle(dict.name);
@@ -559,34 +634,30 @@ export default function DictionaryScreen({ onClose }) {
   };
 
   const fetchAndShowVerse = (refStr) => {
-    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setModalVerseRef(refStr);
-    setModalVerseText('Loading verses...');
-    setVerseModalVisible(true);
-    try {
-      const match = refStr.match(/([1-3]?\s?[A-Za-z]{2,})\.?\s(\d{1,3}):(\d{1,3})/);
-      if (match) {
-        const bookStr = match[1].trim().toLowerCase();
-        const chapter = parseInt(match[2]);
-        const verse = parseInt(match[3]);
-        const book = booksData.find(b =>
-          b.name_en.toLowerCase().startsWith(bookStr) || b.name_en.toLowerCase().includes(bookStr)
+    if (hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const match = refStr.match(/([1-3]?\s?[A-Za-z]{2,})\.?\s(\d{1,3}):(\d{1,3})(?:-(\d{1,3}))?/);
+    if (match) {
+      const rawBook = match[1].trim().toLowerCase().replace(/\./g, '');
+      const normalizedBook = rawBook.replace(/\s+/g, '');
+      const chapter = parseInt(match[2], 10);
+      const verse = parseInt(match[3], 10);
+      const endVerse = match[4] ? parseInt(match[4], 10) : null;
+
+      let bookId = BOOK_ALIASES[rawBook] || BOOK_ALIASES[normalizedBook] || null;
+      if (!bookId) {
+        const book = booksData.find(
+          (b) =>
+            b.name_en.toLowerCase().startsWith(rawBook) ||
+            b.name_en.toLowerCase().replace(/\s+/g, '').startsWith(normalizedBook) ||
+            b.name_en.toLowerCase().includes(rawBook)
         );
-        if (book) {
-          const taTable = getTableNameSync('TAMIL.db');
-          const resTa = querySync('TAMIL.db', `SELECT text FROM "${taTable}" WHERE book_id=? AND chapter=? AND verse=?`, [book.id, chapter, verse]);
-          const textTa = (resTa && resTa.length > 0) ? resTa[0].text : 'Tamil verse not found.';
-
-          const kjvTable = getTableNameSync('KJV.db');
-          const resEn = querySync('KJV.db', `SELECT text FROM "${kjvTable}" WHERE book_id=? AND chapter=? AND verse=?`, [book.id, chapter, verse]);
-          const textEn = (resEn && resEn.length > 0) ? resEn[0].text : 'English verse not found.';
-
-          setModalVerseText(`${textTa}\n\n${textEn}`);
-          return;
-        }
+        bookId = book?.id || null;
       }
-      setModalVerseText('Verse text could not be found.');
-    } catch (e) { setModalVerseText('Error loading verses.'); }
+
+      setVersePopup({ bookId, chapter, verse, endVerse, fallbackRef: refStr });
+      return;
+    }
+    setVersePopup({ bookId: null, chapter: 1, verse: 1, endVerse: null, fallbackRef: refStr });
   };
 
   const renderDefinitionText = (text) => {
@@ -650,7 +721,13 @@ export default function DictionaryScreen({ onClose }) {
             </MixedText>
           </View>
 
-          {DICTIONARIES.map(dict => (
+          {DICTIONARIES.map(dict => {
+            const dictTask = tasks[`dict:${dict.id}`];
+            const isQueued = dictTask?.status === 'queued';
+            const isDictDownloading =
+              isQueued || dictTask?.status === 'downloading' || dictTask?.status === 'verifying';
+            const dictProgress = dictTask?.progress || 0;
+            return (
             <TouchableOpacity key={dict.id} onPress={() => handleBoxPress(dict)} activeOpacity={0.7}>
               <View style={[styles.dictCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
                 <View style={[styles.cardStripe, { backgroundColor: dict.accent[0] }]} />
@@ -664,14 +741,14 @@ export default function DictionaryScreen({ onClose }) {
                   <MixedText style={[styles.cardSubtitle, { color: colors.subtext, fontSize: typography.subtext.fontSize }]}>
                     {dict.subtitle}
                   </MixedText>
-                  {!dict.isOnline && downloadingId === dict.id && (
+                  {!dict.isOnline && isDictDownloading && (
                     <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
                       <View
                         style={[
                           styles.progressFill,
                           {
                             backgroundColor: dict.accent[0],
-                            width: `${Math.max(downloadProgress * 100, 2)}%`,
+                            width: `${Math.max(dictProgress * 100, 2)}%`,
                           },
                         ]}
                       />
@@ -680,22 +757,27 @@ export default function DictionaryScreen({ onClose }) {
                 </View>
                 <View style={[styles.statusBadge, { backgroundColor: downloadStatus[dict.id] ? (isDark ? 'rgba(0, 240, 255, 0.12)' : 'rgba(0, 119, 230, 0.1)') : colors.border }]}>
                   <Ionicons
-                    name={downloadStatus[dict.id] ? 'checkmark-circle' : 'cloud-download-outline'}
+                    name={isDictDownloading ? 'close-circle-outline' : downloadStatus[dict.id] ? 'checkmark-circle' : 'cloud-download-outline'}
                     size={16}
-                    color={downloadStatus[dict.id] ? dict.accent[0] : colors.subtext}
+                    color={isDictDownloading ? dict.accent[0] : downloadStatus[dict.id] ? dict.accent[0] : colors.subtext}
                   />
                   <MixedText
                     style={[
                       styles.statusLabel,
-                      { color: downloadStatus[dict.id] ? dict.accent[0] : colors.subtext, fontSize: typography.subtext.fontSize, marginLeft: 4 }
+                      { color: isDictDownloading ? dict.accent[0] : downloadStatus[dict.id] ? dict.accent[0] : colors.subtext, fontSize: typography.subtext.fontSize, marginLeft: 4 }
                     ]}
                   >
-                    {downloadingId === dict.id ? `${Math.round(downloadProgress * 100)}%` : downloadStatus[dict.id] ? (dict.isOnline ? 'Visit' : 'Ready') : 'Download'}
+                    {isDictDownloading
+                      ? (isQueued ? 'Queued...' : dictTask?.status === 'verifying' ? 'Checking...' : `${Math.round(dictProgress * 100)}%`)
+                      : downloadStatus[dict.id]
+                        ? (dict.isOnline ? 'Visit' : 'Ready')
+                        : 'Download'}
                   </MixedText>
                 </View>
               </View>
             </TouchableOpacity>
-          ))}
+            );
+          })}
         </ScrollView>
 
         <Modal
@@ -1046,40 +1128,16 @@ export default function DictionaryScreen({ onClose }) {
         </View>
       </Modal>
 
-      <Modal
-        visible={verseModalVisible}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setVerseModalVisible(false)}
-      >
-        <View style={[styles.modalOverlay, { backgroundColor: '#000000' }]}>
-          <View style={[styles.verseCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <LinearGradient
-              colors={activeDict.accent}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.verseCardTop}
-            >
-              <MixedText style={[styles.verseRefLabel, { fontSize: typography.h2.fontSize }]}>
-                {modalVerseRef}
-              </MixedText>
-            </LinearGradient>
-
-            <ScrollView style={{ maxHeight: 350 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20 }}>
-              <MixedText style={{ color: colors.text, fontSize: appFontSize, lineHeight: appFontSize * 1.75, fontStyle: 'italic' }}>
-                {modalVerseText}
-              </MixedText>
-            </ScrollView>
-
-            <TouchableOpacity
-              onPress={() => setVerseModalVisible(false)}
-              style={[styles.verseCloseBtn, { borderTopColor: colors.border }]}
-            >
-              <MixedText style={{ color: colors.subtext, fontWeight: '600', fontSize: typography.body.fontSize }}>Close</MixedText>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <VersePopupModal
+        visible={!!versePopup}
+        bookId={versePopup?.bookId}
+        chapter={versePopup?.chapter}
+        verse={versePopup?.verse}
+        endVerse={versePopup?.endVerse}
+        fallbackRef={versePopup?.fallbackRef}
+        accentColors={activeDict?.accent}
+        onClose={() => setVersePopup(null)}
+      />
 
       <InAppBrowser visible={browserVisible} url={browserUrl} title={browserTitle} onClose={() => setBrowserVisible(false)} />
     </SafeAreaView>

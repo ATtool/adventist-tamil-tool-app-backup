@@ -72,6 +72,17 @@ export const clearTableNameCache = (dbName) => {
   }
 };
 
+export const closeDatabase = (dbName) => {
+  if (!dbName) return;
+  if (dbCache[dbName]) {
+    try {
+      dbCache[dbName].closeSync();
+    } catch (e) {}
+    delete dbCache[dbName];
+  }
+  clearTableNameCache(dbName);
+};
+
 export const resetDatabaseConnections = () => {
   Object.keys(dbCache).forEach((key) => {
     try {

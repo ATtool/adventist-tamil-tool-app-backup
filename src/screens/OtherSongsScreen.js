@@ -1,6 +1,6 @@
 import MixedText from '../components/MixedText.js';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { View, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Keyboard, Share, Animated, BackHandler, Dimensions, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, FlatList, TextInput, TouchableOpacity, Modal, ScrollView, Keyboard, Share, Animated, BackHandler, Dimensions, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useLyricsKeepAwake } from '../utils/useLyricsKeepAwake';
 import { useSettings } from '../context/SettingsContext';
 import { FontRoleProvider } from '../theme/FontRoleContext';
 import { getInputFontFamily } from '../theme/fontUtils';
@@ -25,17 +25,15 @@ const BRIGHT_YELLOW = '#FFD700';
 const NEWLINE = String.fromCharCode(10);
 const NEON_BLUE = '#00F0FF';
 
-const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onToggleFavorite, colors, isDark, appFontSize, typography, isThanglish }) => {
-  const translateY = listAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [30 + (index % 10) * 5, 0]
-  });
+let cachedOtherSongs = null;
+let cachedOtherCategories = ['All'];
+let cachedOtherIsLive = true;
 
+const SongItem = React.memo(({ item, index, isFavorite, onPress, onToggleFavorite, colors, isDark, appFontSize, typography, isThanglish }) => {
   const displayTitle = isThanglish ? (item.title_thanglish || item.title_tamil || item.title) : (item.title_tamil || item.title);
 
   return (
-    <Animated.View style={{ opacity: listAnim, transform: [{ translateY }] }}>
-      <ScalePressable onPress={() => onPress(item)}>
+      <ScalePressable onPress={() => onPress(index)}>
         <View style={[styles.songCard, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: isDark ? 'transparent' : '#ccc', elevation: isDark ? 0 : 2 }]}>
           <View style={[styles.numberCircle, { borderColor: colors.primary, backgroundColor: colors.glow }]}>
             <MixedText style={{ color: colors.primary, fontWeight: '900', fontSize: appFontSize }}>{item.song_number || item.id || '?'}</MixedText>
@@ -49,20 +47,18 @@ const SongItem = React.memo(({ item, index, listAnim, isFavorite, onPress, onTog
           <AnimatedHeart isFavorite={isFavorite} onPress={() => onToggleFavorite(item.id)} inactiveColor={colors.subtext} activeColor="red" />
         </View>
       </ScalePressable>
-    </Animated.View>
   );
 });
 
-const LetterGridItem = React.memo(({ letter, index, listAnim, onPress, colors, appFontSize, typography }) => {
-  const translateY = listAnim.interpolate({ inputRange: [0, 1], outputRange: [20 + (index % 5) * 5, 0] });
+const LetterGridItem = React.memo(({ letter, onPress, colors, typography }) => {
   return (
-    <Animated.View style={{ flex: 1, margin: 5, opacity: listAnim, transform: [{ translateY }] }}>
+    <View style={{ flex: 1, margin: 5 }}>
       <ScalePressable onPress={() => onPress(letter)}>
         <View style={[styles.gridItemCompact, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <MixedText style={{ color: colors.primary, fontWeight: 'bold', fontSize: typography.title.fontSize }}>{letter}</MixedText>
         </View>
       </ScalePressable>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -77,14 +73,15 @@ export default function OtherSongsScreen() {
   const songAccent = isDark ? BRIGHT_YELLOW : colors.accent;
   const refrainColor = isDark ? NEON_BLUE : colors.primary;
 
-  const [isLoading, setIsLoading] = useState(true); // <--- ADDED PROPER LOADING STATE
-  const [songs, setSongs] = useState([]);
-  const [isLive, setIsLive] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !cachedOtherSongs);
+  const [hasLoaded, setHasLoaded] = useState(() => cachedOtherSongs !== null);
+  const [songs, setSongs] = useState(() => cachedOtherSongs || []);
+  const [isLive, setIsLive] = useState(() => cachedOtherIsLive);
   const [search, setSearch] = useState('');
   const [isNumericKeyboard, setIsNumericKeyboard] = useState(true);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [categories, setCategories] = useState(['All']);
+  const [categories, setCategories] = useState(() => cachedOtherCategories);
   const [sortOrder, setSortOrder] = useState('number');
   const [selectedLetter, setSelectedLetter] = useState('All');
   const [isAlphabetMode, setIsAlphabetMode] = useState(false);
@@ -96,8 +93,6 @@ export default function OtherSongsScreen() {
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const flatListRef = useRef(null);
-  const headerSlide = useRef(new Animated.Value(-50)).current;
-  const listAnim = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(0)).current;
   const fabTranslateY = useRef(new Animated.Value(50)).current;
   const settingsSlideAnim = useRef(new Animated.Value(height)).current;
@@ -113,21 +108,10 @@ export default function OtherSongsScreen() {
 
   const { favorites, toggleFavorite } = useSyncedSongFavorites('othersongs', triggerHaptic);
 
-  useFocusEffect(
-    useCallback(() => {
-      headerSlide.setValue(-50);
-      listAnim.setValue(0);
-      Animated.parallel([
-        Animated.timing(headerSlide, { toValue: 0, duration: 400, useNativeDriver: true }),
-        Animated.timing(listAnim, { toValue: 1, duration: 500, useNativeDriver: true })
-      ]).start();
-    }, [])
-  );
-
   useEffect(() => {
     Animated.parallel([
-      Animated.timing(fabOpacity, { toValue: showScrollTop ? 1 : 0, duration: 250, useNativeDriver: true }),
-      Animated.spring(fabTranslateY, { toValue: showScrollTop ? 0 : 50, friction: 6, useNativeDriver: true })
+      Animated.timing(fabOpacity, { toValue: showScrollTop ? 1 : 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(fabTranslateY, { toValue: showScrollTop ? 0 : 40, duration: 150, useNativeDriver: true })
     ]).start();
   }, [showScrollTop]);
 
@@ -135,13 +119,13 @@ export default function OtherSongsScreen() {
     if (showTextSettings) {
       setSettingsModalVisible(true);
       Animated.parallel([
-        Animated.spring(settingsSlideAnim, { toValue: 0, friction: 9, tension: 65, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 200, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: 0, duration: 180, useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 1, duration: 150, useNativeDriver: true })
       ]).start();
     } else if (settingsModalVisible) {
       Animated.parallel([
-        Animated.timing(settingsSlideAnim, { toValue: height, duration: 250, useNativeDriver: true }),
-        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 250, useNativeDriver: true })
+        Animated.timing(settingsSlideAnim, { toValue: height, duration: 150, useNativeDriver: true }),
+        Animated.timing(settingsFadeAnim, { toValue: 0, duration: 150, useNativeDriver: true })
       ]).start(() => setSettingsModalVisible(false));
     }
   }, [showTextSettings]);
@@ -170,14 +154,16 @@ export default function OtherSongsScreen() {
   }, [isAlphabetMode, selectedLetter, selectedSongIndex, showCategoryModal, showSortMenu, showTextSettings]);
 
   useEffect(() => { fetchSongsFromGist(); }, []);
-  useEffect(() => { if (selectedSongIndex !== null) activateKeepAwakeAsync(); else deactivateKeepAwake(); }, [selectedSongIndex]);
+  useLyricsKeepAwake(selectedSongIndex !== null);
 
   const processGistData = (result) => {
     let fetchedSongs = [];
+    let live = true;
     if (Array.isArray(result)) {
       fetchedSongs = result;
     } else if (result && typeof result === 'object') {
-      setIsLive(result.isLive === false ? false : true);
+      live = result.isLive === false ? false : true;
+      setIsLive(live);
       fetchedSongs = result.songs || [];
     }
     const cleanedSongs = (fetchedSongs || []).map(s => ({
@@ -185,14 +171,18 @@ export default function OtherSongsScreen() {
       title: s.title_tamil,
       category: s.category ? s.category.trim() : null
     }));
+    const uniqueCats = ['All', ...Array.from(new Set(cleanedSongs.map(s => s.category).filter(Boolean)))];
+    cachedOtherSongs = cleanedSongs;
+    cachedOtherCategories = uniqueCats;
+    cachedOtherIsLive = live;
     setSongs(cleanedSongs);
-    const uniqueCats = Array.from(new Set(cleanedSongs.map(s => s.category).filter(Boolean)));
-    setCategories(['All', ...uniqueCats]);
+    setCategories(uniqueCats);
+    setHasLoaded(true);
   };
 
   const fetchSongsFromGist = async () => {
     if (!GIST_RAW_URL || GIST_RAW_URL === 'YOUR_RAW_GIST_URL_HERE') return;
-    setIsLoading(true);
+    if (!cachedOtherSongs) setIsLoading(true);
     
     try {
       // 1. OFFLINE FIRST ARCHITECTURE: Try to load cached songs immediately
@@ -200,6 +190,7 @@ export default function OtherSongsScreen() {
       if (cachedData) {
         try {
           processGistData(JSON.parse(cachedData));
+          setIsLoading(false);
         } catch(e) {}
       }
 
@@ -223,10 +214,12 @@ export default function OtherSongsScreen() {
       console.warn("Gist Fetch Error:", e);
     } finally {
       setIsLoading(false);
+      setHasLoaded(true);
     }
   };
 
   const alphabetLetters = useMemo(() => {
+    if (!isAlphabetMode) return [];
     try {
       const letters = new Set();
       songs.forEach(s => {
@@ -237,9 +230,18 @@ export default function OtherSongsScreen() {
       });
       return Array.from(letters).sort((a, b) => a.localeCompare(b, 'ta'));
     } catch (e) { return []; }
-  }, [songs]);
+  }, [songs, isAlphabetMode]);
 
   const filteredSongs = useMemo(() => {
+    if (
+      search === '' &&
+      !showFavoritesOnly &&
+      selectedCategory === 'All' &&
+      selectedLetter === 'All' &&
+      sortOrder === 'number'
+    ) {
+      return songs;
+    }
     try {
       let filtered = songs.filter(song => {
         if (showFavoritesOnly && !favorites.has(song.id)) return false;
@@ -358,6 +360,18 @@ export default function OtherSongsScreen() {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
   };
 
+  const handleSongPress = useCallback((idx) => {
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    Keyboard.dismiss();
+    setSelectedSongIndex(idx);
+  }, [triggerHaptic]);
+
+  const handleLetterPress = useCallback((letter) => {
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    setSelectedLetter(letter);
+    setIsAlphabetMode(false);
+  }, [triggerHaptic]);
+
   const activeSong = selectedSongIndex !== null ? filteredSongs[selectedSongIndex] : null;
 
   const lyricStanzas = useMemo(() => {
@@ -402,7 +416,7 @@ export default function OtherSongsScreen() {
 
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
 
-        <Animated.View style={[styles.headerWrapper, { transform: [{ translateY: headerSlide }] }]}>
+        <View style={styles.headerWrapper}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
             <ScalePressable onPress={() => { triggerHaptic(); navigation.goBack(); }} style={{ marginRight: 10 }}>
               <View style={{ height: 50, width: 50, borderRadius: 25, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, justifyContent: 'center', alignItems: 'center' }}>
@@ -433,7 +447,7 @@ export default function OtherSongsScreen() {
             </View>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterChipsRow}>
             {hasFiltersActive && (
               <ScalePressable onPress={clearAllFilters} style={{ marginRight: 8 }}>
                 <View style={[styles.chipBtn, { borderColor: '#FF3B30', backgroundColor: 'rgba(255,59,48,0.1)' }]}>
@@ -473,7 +487,7 @@ export default function OtherSongsScreen() {
               </View>
             </ScalePressable>
           </ScrollView>
-        </Animated.View>
+        </View>
 
         {/* LOADING & COMING SOON SCREENS INTEGRATED HERE */}
         {isLoading && songs.length === 0 ? (
@@ -500,6 +514,7 @@ export default function OtherSongsScreen() {
             numColumns={5}
             onScroll={handleScroll}
             scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 120, paddingTop: 10 }}
             ListHeaderComponent={
@@ -510,8 +525,8 @@ export default function OtherSongsScreen() {
                 </View>
               </ScalePressable>
             }
-            renderItem={({ item, index }) => (
-              <LetterGridItem letter={item} index={index} listAnim={listAnim} colors={colors} appFontSize={appFontSize} typography={typography} onPress={(letter) => { triggerHaptic(Haptics.ImpactFeedbackStyle.Medium); setSelectedLetter(letter); setIsAlphabetMode(false); }} />
+            renderItem={({ item }) => (
+              <LetterGridItem letter={item} colors={colors} typography={typography} onPress={handleLetterPress} />
             )}
           />
         ) : (
@@ -526,6 +541,11 @@ export default function OtherSongsScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            initialNumToRender={9}
+            maxToRenderPerBatch={8}
+            updateCellsBatchingPeriod={30}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             contentContainerStyle={{ paddingHorizontal: 15, paddingBottom: 120, paddingTop: 10 }}
             ListHeaderComponent={
               selectedLetter !== 'All' ? (
@@ -538,13 +558,15 @@ export default function OtherSongsScreen() {
               ) : null
             }
             renderItem={({ item, index }) => (
-              <SongItem item={item} index={index} listAnim={listAnim} isFavorite={favorites.has(item.id)} colors={colors} isDark={isDark} appFontSize={appFontSize} typography={typography} isThanglish={isThanglish} onToggleFavorite={toggleFavorite} onPress={(song) => { triggerHaptic(Haptics.ImpactFeedbackStyle.Light); Keyboard.dismiss(); setSelectedSongIndex(index); }} />
+              <SongItem item={item} index={index} isFavorite={favorites.has(item.id)} colors={colors} isDark={isDark} appFontSize={appFontSize} typography={typography} isThanglish={isThanglish} onToggleFavorite={toggleFavorite} onPress={handleSongPress} />
             )}
             ListEmptyComponent={
-              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 100 }}>
-                <Ionicons name="search" size={60} color={colors.border} />
-                <MixedText style={{ color: colors.subtext, fontSize: appFontSize, marginTop: 15 }}>No songs found matching your search.</MixedText>
-              </View>
+              hasLoaded && !isLoading ? (
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 100 }}>
+                  <Ionicons name="search" size={60} color={colors.border} />
+                  <MixedText style={{ color: colors.subtext, fontSize: appFontSize, marginTop: 15 }}>No songs found matching your search.</MixedText>
+                </View>
+              ) : null
             }
           />
         )}
@@ -607,7 +629,7 @@ export default function OtherSongsScreen() {
           <LinearGradient colors={isDark ? ['#0A1929', colors.background] : ['#FFFFFF', colors.background]} style={StyleSheet.absoluteFillObject} />
           <SafeAreaView style={{ flex: 1 }}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <ScalePressable onPress={() => { triggerHaptic(); closeReadingScreen(); }}>
+              <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => { triggerHaptic(); closeReadingScreen(); }}>
                 <View style={{ padding: 10 }}>
                   <Ionicons name="chevron-down" size={32} color={songAccent} />
                 </View>
@@ -618,12 +640,12 @@ export default function OtherSongsScreen() {
                 </MixedText>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <ScalePressable onPress={() => { triggerHaptic(); setShowTextSettings(true); }}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} onPress={() => { triggerHaptic(); setShowTextSettings(true); }}>
                   <View style={styles.textSettingsBtn}>
                     <MixedText style={{ color: songAccent, fontWeight: 'bold', marginRight: 4, fontSize: appFontSize }}>Aa</MixedText>
                   </View>
                 </ScalePressable>
-                <ScalePressable onPress={() => handleShare(activeSong)}>
+                <ScalePressable hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }} onPress={() => handleShare(activeSong)}>
                   <View style={{ padding: 8 }}>
                     <Ionicons name="share-outline" size={24} color={songAccent} />
                   </View>
